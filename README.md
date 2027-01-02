@@ -1,83 +1,77 @@
 # 云康医疗 · 智慧医疗收费平台
 
-基于 Vue 3、Vue Router 和 Vite 的智慧医疗收费前端，支持收费员、患者、医生、药师与管理员五种角色。配套的 [Spring Boot 后端](https://github.com/AAKeer/smart-medical-billing) 独立维护，联调版本为 [828d613](https://github.com/AAKeer/smart-medical-billing/commit/828d613cdef9428090b2b4ca2e22d79d2bb95e6d)。
+[下载完整项目 ZIP](https://github.com/5656354/smart-medical-billing-ui/archive/refs/heads/main.zip) · [前端](frontend/) · [后端](backend/) · [功能对照与测试报告](backend/docs/模块进度文档_联调扩展.md) · [验收截图](验收截图/)
 
-**快速体验**　点击仓库上方的绿色 **Code** 按钮，选择 **Download ZIP**，解压后双击根目录的 `离线演示.html`。
+本仓库已更新为完整前后端联调版。Vue 3 + Vite 前端位于 `frontend/`，Spring Boot 3 + MySQL + Redis 后端位于 `backend/`。请解压到新目录，前端命令在 `frontend` 内运行。直接打开 `先看这里.html` 可离线查看说明和验收截图。
 
-![收费员工作台](./preview/工作台.png)
+## 演示账号与密码
 
-[登录页](./preview/登录页.png) · [管理员工作台](./preview/管理员.png) · [手机端预览](./preview/手机端.png)
+以下是**公开的教学示例**，只在本机独立演示数据库使用。请勿将演示服务暴露到公网、复用这些密码或录入真实患者信息。演示数据库通过下方脚本生成，不包含任何人的本机数据库备份。
 
-## 打开演示
+| 角色 | 登录账号 | 演示密码 | 可体验的主要功能 |
+| --- | --- | --- | --- |
+| 管理员 | `admin` | `admin123` | 排班、员工、项目、权限、公告、报表和日志 |
+| 医生 | `qaDOCTOR` | `qa-local-476test` | 接诊、病历、处方、开检查和报告录入 |
+| 收费员 | `qaCASHIER` | `qa-local-476test` | 建档、办卡、挂号、预收、混合支付、冲正和交班 |
+| 药师 | `qaPHARMACIST` | `qa-local-476test` | 审方、发药、库存和效期预警 |
+| 财务人员 | `qaFINANCE` | `qa-local-476test` | 交接、月结、对账、医保明细和差异处理 |
+| 患者 | `qaPATIENT` | `qa-local-476test` | 预约、缴费、就诊记录、支付建议和医疗卡 |
 
-双击本目录的 **离线演示.html**，建议使用近期版本的 Chrome 或 Edge。无需登录、安装依赖或启动后端。点击右上角「演示模式」可切换五个角色。在一次页面会话中可跨角色完成挂号、缴费、接诊和发药，刷新会重置数据。
+**只看前端**可以双击 `frontend/离线演示.html`，无需安装依赖。该文件使用内存数据演示五个角色。六角色登录和数据库功能需要启动下面的联调版。
 
-演示用虚构数据和简化业务规则，金额与医保分摊仅为展示。演示版不会连接数据库或发送支付请求，请勿输入真实个人信息。演示导出为 CSV，真实导出为后端生成的 Excel。
+## 启动六角色联调版
 
-## 本地开发
+先安装 JDK 17、Maven 3.9、Node.js 22.12+、MySQL 8.0.16+ 和 Redis 7。在本机启动 MySQL 和 Redis，确保 `mysql`、`mvn`、`npm` 可在终端运行。以下命令适用于 Windows PowerShell。
 
-使用 Node.js 22.12+ 或本项目验证过的 Node.js 24。首次解压后在包含 `package.json` 的项目根目录执行以下命令。macOS 和 Linux 用户请将 `npm.cmd` 换成 `npm`。
+### 1. 在仓库根目录配置后端
+
+使用独立的本机开发环境。首次初始化需要有创建数据库权限的本地 MySQL 账号。MySQL 和 Redis 的端口按本机配置调整，Redis 请使用独立的空闲分库。
 
 ```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '3306'
+$env:DB_NAME = 'smbp_local_demo'
+$env:DB_USERNAME = Read-Host '本机 MySQL 用户名'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('',(Read-Host '本机 MySQL 密码' -AsSecureString)).Password
+$env:REDIS_HOST = '127.0.0.1'
+$env:REDIS_PORT = '6379'
+$env:SPRING_DATA_REDIS_DATABASE = '7'
+$env:SERVER_ADDRESS = '127.0.0.1'
+$env:SERVER_PORT = '8080'
+$env:JWT_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+```
+
+### 2. 仅首次运行时创建演示库
+
+```powershell
+node demo/create-db.mjs
+```
+
+脚本只连接 127.0.0.1，只创建 `smbp_local_demo`。数据库已存在时会停止，不覆盖数据。成功后将列出六个账号，同时创建虚构的员工、患者、200 元模拟医疗卡、三天排班、药品和材料。排班过期后由管理员新增。**不必另外导入 SQL**。已有业务库升级请另读[后端部署说明](backend/README.md)，请勿将演示账号导入业务库。
+
+### 3. 在同一窗口启动后端
+
+```powershell
+Set-Location backend
+mvn.cmd spring-boot:run
+```
+
+[检查本机公告接口](http://127.0.0.1:8080/api/v1/notices)，返回业务码 0 即可。重新打开终端时需重新设置第 1 步的环境变量。
+
+### 4. 另开终端，在仓库根目录启动前端
+
+```powershell
+Set-Location frontend
 npm.cmd ci
-npm.cmd run dev
+npm.cmd run dev -- --host 127.0.0.1
 ```
 
-打开 [本机预览](http://127.0.0.1:5173/)。若端口已占用，以终端输出为准。开发服务默认展示演示工作台。点击「演示模式」中的「账号登录」可连接真实服务。
+打开 [http://127.0.0.1:5173](http://127.0.0.1:5173)，使用上表账号登录。建议依次体验患者预约、收费员结算、医生接诊、患者缴费、药师发药和财务核对。需要同时登录时可用不同浏览器或独立标签页。
 
-## 对接 Spring Boot
+![云康医疗工作台](frontend/preview/工作台.png)
 
-1. 按后端配置准备 Java 17、MySQL 和 Redis。新库按顺序导入后端 `src/main/resources/db/schema.sql`、`init.sql`。已有业务库请勿重复初始化。
-2. 在后端根目录执行 `mvn.cmd spring-boot:run`。默认服务地址为 `http://127.0.0.1:8080`，可先检查 `/api/v1/notices` 是否返回 JSON。
-3. 在前端目录复制 `.env.example` 为 `.env.local`。若要默认打开账号登录页，设 `VITE_DEMO=false`。后端地址不同时调整 `API_TARGET`，保留 `VITE_API_BASE=/api/v1`，修改后重启开发服务。
-4. 使用已建账号登录。开发种子管理员见后端 `init.sql`。管理员可创建员工、科室与排班，患者可自行注册，也可由收费员建档后绑定账号。医生排班使用员工编号。
+## 版本与验证
 
-真实模式通过 `Authorization: Bearer` 传递令牌。登录会话仅保存在本标签页的 sessionStorage 中。鉴权失败会清除会话并返回登录页，业务请求失败不会自动切换到演示数据。访问范围和单据状态由服务端校验，结算前按服务端试算结果展示分摊。后端实现的模拟支付、医保计算及运营预测仅用于项目演示。
-
-## 页面与功能
-
-| 角色 | 主要操作 |
-| --- | --- |
-| 收费员 | 患者建档与绑定、挂号与改约、退号与爽约、待缴费试算、结算、整单退费、医疗卡、日结趋势与流水导出 |
-| 患者 | 自助注册、预约与改约、在线缴费、就诊记录与检查结果、缴费记录、医疗卡流水、手机号维护 |
-| 医生 | 我的排班、候诊队列、接诊与病历归档、检查单与结果、开具处方、作废与重开、药品查询 |
-| 药师 | 审方、发药及退回、药品资料、入库盘点、库存流水、效期与库存预警 |
-| 管理员 | 运营报表与预测、医保预警复核、科室、医疗项目、排班、挂号查询、员工、账号权限与公告 |
-
-- 工作台按身份显示日结、就诊、审方或运营数据。收费员的「今日」金额来自本人日结，待缴列表和构成统计当前待缴单。每个日结卡片的折线展示过去七天含今天的变化。
-- 挂号费退费前先退号。处方发药或检查执行后，请以服务端允许的操作为准。后端对短时间内重复提交设有保护。
-- 科室、项目只列出启用项，管理页可按编号恢复。排班接口只返回可预约号源，管理员可按编号调整其他排班。员工姓名、患者和联系方式等按接口脱敏数据展示，更新时留空可保留原值。
-- 真实流水按日期范围导出，每次最多 90 天。收费员日结为逐日查询，为控制一次请求量，页面单次最多展示 31 天。
-- 使用 Ctrl + K 搜索功能。小屏幕使用左上角导航按钮切换页面。
-
-## 校验与部署
-
-```powershell
-npm.cmd test
-npm.cmd run build
-npm.cmd run preview
-npm.cmd run demo
-```
-
-- `test` 为 Node 内置测试，验证演示流程、支付退款、卡状态、角色间流转与参数格式化。
-- `build` 输出 `dist/`，正常生产配置进入账号登录页。用 `preview` 在 4174 端口本地验证。
-- `demo` 重新生成独立的离线演示文件。请直接使用这个文件进行无服务预览，生产目录中的 index.html 需要 HTTP 静态服务器。
-- 正式部署将 `dist/` 内容放到静态服务器，使用 Hash 路由。Vite 的开发代理不会随静态文件部署，请将同域 `/api/` 反向代理到后端并保留路径。跨域部署可在构建前设置完整的 `VITE_API_BASE`，同时按后端要求设置来源。不要把密钥放入 VITE_ 变量。
-- 发布前请改掉后端默认账号口令、JWT 密钥等开发配置。请勿将测试数据库、缓存文件或离线演示当作业务数据发布。
-
-## 代码入口
-
-| 路径 | 说明 |
-| --- | --- |
-| `src/main.js`、`src/nav.js`、`src/App.vue` | 路由守卫、角色菜单、工作台布局与账号入口 |
-| `src/api.js` | 请求、会话、错误处理、二进制文件下载和异步查询 |
-| `src/views/` | 业务页面 |
-| `src/components/` | 待缴队列、结算、病历、报表组件及通用表格和对话框 |
-| `src/demo.js` | 内存演示数据和操作模拟 |
-| `public/` | 本地图标、头像和医院插画 |
-| `scripts/demo.mjs` | 独立演示 HTML 打包脚本 |
-| `licenses/` | Vue、Vue Router 和 Lucide 图标的许可说明 |
-
-## 验证范围
-
-开发时使用 Chrome 检查五种角色的菜单和桌面、手机布局，在独立临时 MySQL 和 Redis 上启动项目的 Spring Boot 服务，跑通建档、账号绑定、开卡、充值、窗口挂号、医疗卡结算、医生接诊与归档、开检查单与处方、患者缴费、审方发药、检查费退费、日结和 Excel 导出。未逐一验证每种异常、并发场景和外部支付渠道。
+- 后端基于 [AAKeer/smart-medical-billing 的 828d613](https://github.com/AAKeer/smart-medical-billing/commit/828d613cdef9428090b2b4ca2e22d79d2bb95e6d) 扩展，保留[原项目 MIT 许可](backend/LICENSE)。需要合入原后端仓库时可使用[增量补丁](backend-828d613-to-4bda9ee.patch)。直接使用本仓库的完整代码无需应用补丁。
+- 已验证 250 项后端测试、9 项前端测试以及六角色的 48 个菜单入口。[联调记录](backend/docs/模块进度文档_联调扩展.md)列出了测试范围和复跑方法。
+- 外部支付、医保、院内系统及短信使用本地试算、记账或联调接口。没有真实扣款、结算或短信发送。预测与风险提示用于课程演示，需人工复核。

@@ -1,0 +1,2816 @@
+From 4bda9eec33de2ef657ccab502e2a16035143db21 Mon Sep 17 00:00:00 2001
+From: 5656354 <331200512+5656354@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 15:23:31 +0800
+Subject: [PATCH] =?UTF-8?q?feat:=20=E6=89=A9=E5=B1=95=E5=B0=B1=E8=AF=8A?=
+ =?UTF-8?q?=E3=80=81=E5=88=86=E6=AC=A1=E7=BB=93=E7=AE=97=E3=80=81=E8=B4=A2?=
+ =?UTF-8?q?=E5=8A=A1=E5=AF=B9=E8=B4=A6=E3=80=81=E6=8E=A5=E5=8F=A3=E6=A0=B8?=
+ =?UTF-8?q?=E9=AA=8C=E4=B8=8E=E8=A7=92=E8=89=B2=E5=AE=A1=E8=AE=A1=E5=B9=B6?=
+ =?UTF-8?q?=E8=A1=A5=E5=85=85=E5=9B=9E=E5=BD=92=E7=94=A8=E4=BE=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..ac28e34
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,74 @@
++# 云康医疗 · 智慧医疗收费平台联调版
++
++本次开发沿用 [AAKeer/smart-medical-billing](https://github.com/AAKeer/smart-medical-billing/commit/828d613cdef9428090b2b4ca2e22d79d2bb95e6d) 的 Spring Boot、MyBatis-Plus、MySQL 和 Redis 结构。Vue 端继承 [5656354/smart-medical-billing-ui](https://github.com/5656354/smart-medical-billing-ui) 的工作台和登录流程。两端请配套使用。上游原版缺少本版新增表与接口。
++
++## 先选运行方式
++
++- 快速看页面时，使用 Chrome 或 Edge 双击前端的 `离线演示.html`。此文件用虚构数据演示原有五个身份，刷新后重置。
++- 验收六角色、真实数据库读写、对账、预收、审计、报表与接口补偿时，请按下文启动联调版。使用虚构档案，避免录入真实身份或诊疗资料。
++- 源码包内的 `backend` 是后端目录，`frontend` 是前端目录。若直接使用 Git 仓库，请把它们分别换成各自的项目根目录。
++
++## 1　准备数据库
++
++依赖 JDK 17、Maven 3.9、MySQL 8.0.16 或以上、Redis 7、Node.js 22.12 或以上及 npm。推荐空白的本地开发实例。SQL 文件位于后端 `src/main/resources/db/`。在后端根目录打开终端，以 UTF-8 模式登录 MySQL。下面两种步骤互斥。
++
++**首次建库**　先确认实例内没有同名业务库。使用 MySQL 客户端依次执行下面两条命令。脚本会选择默认库 `smart_medical_billing`，建立数据表、视图并插入六种角色、基础科室、示例项目和开发管理员。
++
++```sql
++SOURCE src/main/resources/db/schema.sql
++SOURCE src/main/resources/db/init.sql
++```
++
++**从队友的 828d613 升级**　先停写、备份并在副本上验证恢复。可使用 `mysqldump --single-transaction --result-file=before-v2.sql -u 用户名 -p 库名`，备份需限制访问并排除在仓库外。选中待升级的副本并核对名称，确认没有 `tender` 等新表后，仅执行一次增量脚本。若修改过表结构或约束名，先核对 DDL。此脚本包含 MySQL 隐式提交的 ALTER，执行中断后先查明进度，回退时把备份恢复到独立库再切换连接。不要在旧库运行建库和种子脚本。
++
++```sql
++SELECT DATABASE();
++SOURCE src/main/resources/db/upgrade-v2.sql
++SELECT role_code FROM sys_role WHERE role_code='FINANCE';
++```
++
++## 2　启动后端
++
++先启动 MySQL 和 Redis。在后端根目录的 PowerShell 中设置当前会话环境变量，按本机端口及账号替换。MySQL 和 Redis 都应只向开发环境开放。以下示例用本机随机密钥启动一个独立开发服务，重新生成后旧会话需要重新登录。
++
++```powershell
++$env:SERVER_ADDRESS = '127.0.0.1'
++$env:SERVER_PORT = '8080'
++$env:DB_HOST = '127.0.0.1'
++$env:DB_PORT = '3306'
++$env:DB_NAME = 'smart_medical_billing'
++$env:DB_USERNAME = Read-Host 'MySQL 用户名'
++$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('',(Read-Host 'MySQL 密码' -AsSecureString)).Password
++$env:REDIS_HOST = '127.0.0.1'
++$env:REDIS_PORT = '6379'
++$env:JWT_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
++mvn.cmd spring-boot:run
++```
++
++Redis 设置了口令时，通过环境变量 `SPRING_DATA_REDIS_PASSWORD` 提供。打开 [公告接口](http://127.0.0.1:8080/api/v1/notices) 检查业务码是否为 0。端口冲突时调整 SERVER_PORT 并同步前端代理地址。
++
++## 3　启动 Vue
++
++另开一个 PowerShell，进入前端根目录运行。macOS 和 Linux 请使用对应 shell 的环境变量设置方式以及 `npm` 和 `mvn`。
++
++```powershell
++$env:API_TARGET = 'http://127.0.0.1:8080'
++$env:VITE_DEMO = 'false'
++npm.cmd ci
++npm.cmd run dev -- --host 127.0.0.1
++```
++
++打开 [登录页](http://127.0.0.1:5173/)，若端口被占用以终端输出为准。新建开发库的账号为 `admin`，初始密码为 `admin123`。首次登录后修改密码。旧库沿用已有账号。正式构建用 `npm.cmd run build`，静态服务器需将同域 `/api/` 转发到后端。前端配置只放地址和开关，私钥和口令均保留在后端环境中。
++
++## 4　按角色联调
++
++1. 管理员在「员工管理」新增收费员、医生、药师和财务人员，为医生建立当天排班。新建检查、检验、治疗和材料项目时确认金额、执行科室和医保比例。可在「用户与权限」限制敏感操作。
++2. 药师在「药品目录」建药、入库，检查剂型、厂家、售价和效期。患者自行注册，或由收费员建档并绑定账号。收费员开卡并充值。
++3. 患者预约后查看队号并打印挂号凭证。收费员搜索患者或使用「凭证查档」。可先用现金登记一笔预收再由患者支付尾款。医疗卡只在尾款结清时扣款，患者自助入口不含现金。过期或取消单据的未结预收请在「预收款明细」核实并退回后登记核销。
++4. 经手医生接诊、保存病历、开检查和处方。患者付费后医生录入结果，或在「导入报告」确认外部报告号及内容。药师按已付处方审方发药。电子病历支持门诊、住院两种记录，均关联就诊挂号，未扩展床位和出入院管理。
++5. 需要冲正时由收费员选择符合退费条件的原单并填写原因。挂号费需先退号，已执行检查和已发药处方受原状态约束。混合支付的医疗卡部分只退回实际扣款。外部渠道没有真实扣款或退款。
++6. 收费员完成当天业务后进行交班缴款。财务在「财务对账」核对医保、导入差异、确认已结束月份的月结。管理员或财务在「运营报表」查看趋势、渠道、药耗和科室排名。打印预览中可用浏览器另存为 PDF。
++
++## 5　接口与验收
++
++后端 `docs/模块进度文档_联调扩展.md` 列出 14 项对应入口、接口约定、回归结果和外部条件。后端只实现本地医保试算、支付记账和接口联调，未配置真实支付商户、医保平台、院内系统或短信供应商。各类预测、风险提示只供课程演示和人工复核。
+diff --git "a/docs/\346\250\241\345\235\227\350\277\233\345\272\246\346\226\207\346\241\243_\350\201\224\350\260\203\346\211\251\345\261\225.md" "b/docs/\346\250\241\345\235\227\350\277\233\345\272\246\346\226\207\346\241\243_\350\201\224\350\260\203\346\211\251\345\261\225.md"
+new file mode 100644
+index 0000000..3a22088
+--- /dev/null
++++ "b/docs/\346\250\241\345\235\227\350\277\233\345\272\246\346\226\207\346\241\243_\350\201\224\350\260\203\346\211\251\345\261\225.md"
+@@ -0,0 +1,55 @@
++# 智慧医疗收费平台 · 功能对照与联调记录
++
++依据《智慧医疗收费平台》1.2 和 1.3.2，以队友仓库 828d613 和 Vue 仓库 b6ae131 为起点。部署参见后端 [README](../README.md)。下表列出当前版本能演示的行为与使用限制。测试库只放虚构数据。
++
++## 14 项业务验收
++
++| 文档条目 | 从哪里操作 | 功能与边界 |
++| --- | --- | --- |
++| 1 患者与卡 | 收费员 → 患者档案、医疗卡管理 | 支持卡号、挂号单号、姓名、证件、手机号等入口。更正证件核对原号末四位，保留经办记录。卡支持充值、挂失、解挂、注销和流水。 |
++| 2 挂号与预约 | 患者 → 预约挂号，收费员 → 挂号管理 | 按科室、医生、日期、时段找号源，窗口或自助挂号，显示排队号、打印凭证、退改约和爽约。待缴角标同步更新。 |
++| 3 出诊排班 | 管理员、医生 → 排班管理 | 支持周视图和日视图，查看停诊及满号记录。停诊和恢复自动发布公告。有未处理挂号时须先处理原预约。 |
++| 4 病历与处方 | 医生 → 门诊接诊 | 门诊及住院记录、病区、现病史、模板、病历变更快照、已归档历史、开方、检查与报告。医生仅看本人经手的记录，患者仅查本人已归档资料。住院记录依托就诊单，无床位或入出院流程。 |
++| 5 药品与库存 | 药师 → 药品目录、库存预警 | 剂型、厂家、价格、供应商、效期、入库、领用或报损、盘点和流水。独立出库以带用途备注的库存调整入账，处方扣库和回补沿用原流程。 |
++| 6 收费结算 | 门诊收费、自助缴费、预收款明细、收退费记录 | 治疗、材料按项目单开立。支持分次、混合、凭证预览、待缴提醒、整单退费及错收冲正。医疗卡仅在结清时扣款，现金限窗口。挂号先退号再退费，已发药或已执行的单据受原规则限制。 |
++| 7 医保报销 | 结算试算、医保审核、财务对账 | 按本地药品和项目目录计算统筹、个人账户及自付。试算异常时可人工确认全额自费重算。医保明细可导出 Excel。未接真实医保目录同步、远端撤销或清算。 |
++| 8 财务与对账 | 收费员 → 交班缴款，财务 → 财务对账 | 每位收费员每日一次交班，含其经办的非现金款。已结束月份按全院净额确认一次月结快照。外部账单按导入行匹配、标记和处理差异，不推断未导入的缺单。 |
++| 9 公告 | 管理员 → 通知公告 | 按科室、角色定向发布，首页轮播，患者可检索。有范围的公告由服务端过滤。 |
++| 10 权限与审计 | 管理员 → 用户与权限、操作日志 | 覆盖管理员、财务、收费员、医生、药师、患者。账号、部门和员工以停用保留历史关联。可限制部分敏感操作。登录及控制器调用记录身份、动作和结果码，日志不存请求正文。 |
++| 11 统计与智能分析 | 工作台、医保审核、运营报表 | 统计药耗、退费金额占比、医保占比、预测与渠道建议。风险提示需人工复核，未按真实医疗样本训练或评测欺诈分类器。 |
++| 12 可视化 | 运营报表、日结报表 | 自选日期，查看日月收入、挂号量、科室排名、药品周转。整单渠道统计与实际分摊分开展示。Excel 由服务端生成，PDF 使用浏览器打印另存，未提供集中电子档案库。 |
++| 13 接口集成 | 凭证查档、导入报告、接口与补偿 | 提供 HIS 凭证查档、LIS/PACS 医生确认报告和六类事件登记。支付、医保核对本地状态，短信只登记待处理。没有接入真实医院、支付商或短信服务。 |
++| 14 异常处理 | 缴费结果、预收款明细、接口与补偿 | 事务锁、重复提交保护、网络异常后查询原单、定时核验和人工确认。原业务过期或取消后，未结预收由收费窗口核实退回并登记。外部回执不能直接改变入账状态。 |
++
++## 新增接口与统计口径
++
++统一前缀为 `/api/v1`。请求使用当前用户 Bearer 令牌。服务端按角色及归属验证权限，响应业务码 0 表示成功。接医院网关前需要根据供应商协议增设鉴权、验签、回执状态映射及沙箱测试。
++
++- `POST /billing/tenders` 接收 bizType、bizId、forceSelfPay、requestId、parts 和可选 cardId。parts 中每个元素包含 method 和 amount。1 医疗卡、2 现金、3 微信、4 支付宝、5 银行卡。每次新提交使用唯一请求号，金额最多两位小数。收款不足保持 OPEN，结清后转 PAID 才计入收入。退费后为 REFUNDED，撤销未结预收为 VOID。
++- `GET /billing/tenders/status?bizType=1&bizId=1` 查询 UNSETTLED、PAID 或 REFUNDED。超时后先查原单。无从确认时交给窗口人工核实。冲正使用 `POST /finance/reversal`，包含 payId 和 reason，按原单全额撤销并记录原因。
++- `POST /finance/checks/file?source=HIS` 上传 multipart 字段 file。UTF-8 无表头，单行形如 `PAY001,18.50`，退费使用退费单号和负数。上限 100000 字节、500 行。HIS 核对总额，INSURANCE 核对统筹加个人账户，PAYMENT 核对自付合计。重复单号整批拒绝。也可将 source 及 rows 数组作为 JSON 提交到 `/finance/checks`。
++- `GET /exchange/his/patient?refNo=凭证号` 限收费员查询脱敏档案。`POST /exchange/exam-result` 限经手医生，接收 network、externalId、examNo、resultContent。LIS 对应检验，PACS 对应检查，须已缴费。只录入文本结论。
++- `POST /exchange` 接收 network、externalId、refNo。network 支持 HIS、LIS、PACS、PAYMENT、INSURANCE、SMS。同平台同流水不得改绑不同单据。未匹配记录约每两分钟重查，累计三次转人工，短信直接转人工。`POST /exchange/{id}/check` 重新核验，`POST /exchange/{id}/decision` 保存处理意见。
++- `GET /insights/summary` 和 `GET /insights/insurance.xlsx` 接收 start、end 两个日期。收入按收费日入账，退款按实际发生日扣减。挂号量含取消记录。库存周转按净处方消耗量除以期初和期末平均库存。渠道表将混合支付和医保分别按实收、实退列示。
++- `GET /insights/advice` 对最近 30 笔有效订单的自付金额估算下次费用。样本少于 6 笔时使用近期加权平均，否则在历史相邻订单中取三个最近邻。支付方式按金额距离与时间衰减投票。医保审核在规则外，使用最多 200 笔同业务医保单形成中位数及绝对中位差阈值，少于 20 笔只用规则。异常只用于安排复核。
++
++## 回归记录
++
++| 检查方式 | 结果 |
++| --- | --- |
++| JDK 17、Maven、MySQL 8.0.42、Redis 7.2.4 | 250 项通过，含 20 项真实数据库集成用例，失败、错误、跳过均为 0。覆盖支付并发、超时释放、库存、医保、混合收款、原卡冲正、越权、对账与医生报告导入。 |
++| Vue 3、Vite、Node | 9 项通过，构建成功。文件解析覆盖 BOM、负数退费、重复单号、金额精度和大小限制。离线 HTML 已检查五个角色切换。 |
++| Chrome 页面检查 | 六种身份共 48 个菜单入口。检查导航、请求错误、页面内容及 1440 和 390 像素宽度下的横向溢出。 |
++| 操作抽查 | 新增挂号、退号和角标，病历版本与住院字段、排班调整、停诊和复诊公告、收费收据、挂号凭证、报表打印预览、月结防重、角色限制及恢复。 |
++| 金额核对 | 材料单 24 元由医疗卡付 14、现金付 10，冲正仅退卡 14。医保 Excel 中的 32 元订单分为统筹 16、个人账户 8、自付 8。导入一收一退匹配无差异。6 个渠道共收 125.75 元，退回 24 元，净额 101.75 元，与全院收退费汇总一致。 |
++| 断网模拟 | 浏览器在服务端成功收款后丢弃响应。前端发起一次支付、一次查单，展示原缴费单号。 |
++
++### 复跑测试
++
++在前端运行 `npm.cmd test` 和 `npm.cmd run build`。在后端运行 `mvn.cmd test` 默认不启用真实数据库集成用例。集成测试会清理测试表和测试 Redis 中的业务键，必须使用专用空实例。不要指向联调库、共享库或业务库。
++
++1. 单独准备本机 MySQL 13326，在测试专用的 schema.sql 副本中将默认库名全部替换为 `smbp_it_v2` 后再导入，使用仅能操作该库的数据库账号。仅在该测试库创建 `CREATE TABLE isolated_test_guard(purpose VARCHAR(30) PRIMARY KEY)` 并执行 `INSERT INTO isolated_test_guard VALUES ('regression_only')`。
++2. 设置 DB_HOST 为 127.0.0.1、DB_PORT 为 13326、DB_NAME 为 smbp_it_v2，提供测试账号的 DB_USERNAME 和 DB_PASSWORD。另备本机 Redis 16399 的独立 15 号库。
++3. 在后端目录执行 `mvn.cmd "-Dsmbp.it.enabled=true" test`。测试检查库地址和专用标记，使用 init.sql 准备种子数据。完成后退出测试终端，再用联调配置启动服务。
++
++以上是本地功能验证。尚未进行供应商联合验收、生产容量压测、合规评审或真实医疗数据上的预测效果验证。
+diff --git a/src/main/java/cn/edu/hebeu/smbp/common/aspect/ActivityAspect.java b/src/main/java/cn/edu/hebeu/smbp/common/aspect/ActivityAspect.java
+new file mode 100644
+index 0000000..640b505
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/common/aspect/ActivityAspect.java
+@@ -0,0 +1,79 @@
++package cn.edu.hebeu.smbp.common.aspect;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.stereotype.Service;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.vo.m1.LoginVO;
++import org.aspectj.lang.ProceedingJoinPoint;
++import org.aspectj.lang.annotation.*;
++import org.springframework.web.context.request.*;
++import org.springframework.web.servlet.HandlerMapping;
++import org.springframework.stereotype.Component;
++
++/** 记录接口动作和结果。绝不存请求体、令牌、姓名或查询参数。 */
++@Aspect
++@lombok.extern.slf4j.Slf4j
++@Component
++@RequiredArgsConstructor
++public class ActivityAspect {
++    private final JdbcTemplate db;
++    public static final Map<String,String> SCOPE = Map.of(
++        "/api/v1/reports/admin-export","EXPORT", "/api/v1/reports/cashier-export","EXPORT",
++        "/api/v1/billing/refund","REFUND", "/api/v1/finance/reversal","REFUND",
++        "/api/v1/cards/{cardId}/cancel","CANCEL_CARD", "/api/v1/medicines/{drugId}/adjust","ADJUST",
++        "/api/v1/clinic/drugs/{id}/out","ADJUST", "/api/v1/clinic/patients/{id}/identity","IDENTITY",
++        "/api/v1/finance/close","CLOSING", "/api/v1/insights/insurance.xlsx","EXPORT");
++
++    @Around("within(cn.edu.hebeu.smbp.controller..*) && @within(org.springframework.web.bind.annotation.RestController)")
++    public Object record(ProceedingJoinPoint call) throws Throwable {
++        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes ctx)) return call.proceed();
++        var request=ctx.getRequest();
++        var actor=getCurrentUserOrNull();
++        Long user=actor==null?null:actor.getUserId();
++        String role=actor==null?null:actor.getRoleCode();
++        String path=String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
++        String resource=SCOPE.get(path);
++        int code=1099;
++        try {
++            if(resource!=null && role!=null && Long.valueOf(1L).equals(db.queryForObject(
++                    "SELECT COUNT(*) FROM role_restriction WHERE role_code=? AND resource=?",
++                    Long.class,role,resource))) throw new BizException(FORBIDDEN,"该角色的此项操作已被限制");
++            Object response=call.proceed();
++            code=0;
++            if(response instanceof Result<?> r && r.getData() instanceof LoginVO login) {
++                user=login.userId();
++                role=login.roleCode();
++            }
++            return response;
++        } catch(BizException e) {
++            code=e.getErrorCode().getCode();
++            throw e;
++        } finally {
++            String action=request.getMethod()+" "+path;
++            var ids=request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
++            if(ids instanceof Map<?,?> params) for(var v:params.values())
++                if(v.toString().matches("[0-9]{1,19}")) action+=" #"+v;
++            try {
++                db.update("INSERT INTO activity_log(user_id,role_code,action,result_code) VALUES(?,?,?,?)",
++                        user,role,action,code);
++            } catch (org.springframework.dao.DataAccessException ex) {
++                // 账务可能已经提交。保留脱敏审计备份，避免误报交易失败引导用户二次缴费。
++                log.error("审计写入失败 user={} role={} action={} code={}",user,role,action,code);
++            }
++        }
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/common/constant/RoleCode.java b/src/main/java/cn/edu/hebeu/smbp/common/constant/RoleCode.java
+index 4e5b002..dcfa925 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/common/constant/RoleCode.java
++++ b/src/main/java/cn/edu/hebeu/smbp/common/constant/RoleCode.java
+@@ -12,5 +12,6 @@ public final class RoleCode {
+     public static final String CASHIER = "CASHIER";
+     public static final String DOCTOR = "DOCTOR";
+     public static final String PHARMACIST = "PHARMACIST";
++    public static final String FINANCE = "FINANCE";
+     public static final String ADMIN = "ADMIN";
+ }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m1/AccessController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m1/AccessController.java
+new file mode 100644
+index 0000000..d7ae84f
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m1/AccessController.java
+@@ -0,0 +1,72 @@
++package cn.edu.hebeu.smbp.controller.m1;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m1.AccessService;
++@RequiredArgsConstructor
++@RestController
++@PreAuthorize("hasRole('ADMIN')")
++@RequestMapping("/api/v1/access")
++public class AccessController {
++    private final AccessService access;
++    /**
++     * 方法描述: 查询账号和所属角色
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/users")
++    public Result<?> users(){return Result.ok(access.users());}
++    /**
++     * 方法描述: 查询最近的脱敏请求记录
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/activity")
++    public Result<?> logs(){return Result.ok(access.logs());}
++    /**
++     * 方法描述: 列出敏感操作限制
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/restrictions")
++    public Result<?> rules(){return Result.ok(access.restrictions());}
++    /**
++     * 方法描述: 修改其他账号的登录名
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PutMapping("/users/{id}")
++    @AntiRepeat(biz="user-rename",key="#id")
++    public Result<?> rename(@PathVariable long id,@Valid @RequestBody AccessService.Rename req){
++        access.rename(id,req); return Result.ok();
++    }
++    /**
++     * 方法描述: 调整角色的敏感操作限制
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PutMapping("/restrictions")
++    @AntiRepeat(biz="permission",key="#req.role + #req.resource")
++    public Result<?> permission(@Valid @RequestBody AccessService.Restriction req){
++        access.restrict(req); return Result.ok();
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m2/CalendarController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m2/CalendarController.java
+new file mode 100644
+index 0000000..caa5c0f
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m2/CalendarController.java
+@@ -0,0 +1,33 @@
++package cn.edu.hebeu.smbp.controller.m2;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m2.CalendarService;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/schedules")
++public class CalendarController {
++    private final CalendarService calendar;
++    /**
++     * 方法描述: 按日期及当前身份查询排班
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/calendar")
++    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
++    public Result<?> calendar(@RequestParam LocalDate start,@RequestParam LocalDate end){
++        return Result.ok(calendar.range(start,end));
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m3/IdentityController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m3/IdentityController.java
+new file mode 100644
+index 0000000..3a34abe
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m3/IdentityController.java
+@@ -0,0 +1,36 @@
++package cn.edu.hebeu.smbp.controller.m3;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m3.IdentityService;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/clinic/patients")
++public class IdentityController {
++    private final IdentityService identity;
++    /**
++     * 方法描述: 核对原证件后更正患者身份信息
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PutMapping("/{id}/identity")
++    @PreAuthorize("hasRole('CASHIER')")
++    @AntiRepeat(biz="identity",key="#id")
++    public Result<?> correct(@PathVariable long id,@Valid @RequestBody IdentityService.Correction req){
++        identity.correct(id,req);return Result.ok();
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m4/HistoryController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m4/HistoryController.java
+new file mode 100644
+index 0000000..512b892
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m4/HistoryController.java
+@@ -0,0 +1,30 @@
++package cn.edu.hebeu.smbp.controller.m4;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m4.VisitHistoryService;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/visits")
++public class HistoryController {
++    private final VisitHistoryService visits;
++    /**
++     * 方法描述: 读取有权查阅的病历及版本
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/{id}/history")
++    @PreAuthorize("hasAnyRole('DOCTOR','PATIENT')")
++    public Result<?> history(@PathVariable long id){return Result.ok(visits.history(id));}
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m5/OutController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m5/OutController.java
+new file mode 100644
+index 0000000..d74597a
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m5/OutController.java
+@@ -0,0 +1,37 @@
++package cn.edu.hebeu.smbp.controller.m5;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m5.MedicineManageServiceImpl;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/clinic/drugs")
++public class OutController {
++    private final MedicineManageServiceImpl drugs;
++    public record Out(@Positive int quantity, @NotBlank @Size(max=160) String remark){}
++    /**
++     * 方法描述: 登记非处方出库并扣减库存
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/{id}/out")
++    @PreAuthorize("hasRole('PHARMACIST')")
++    @AntiRepeat(biz="out-stock",key="#id")
++    public Result<?> out(@PathVariable long id,@Valid @RequestBody Out req){
++        drugs.outbound(id,req.quantity(),req.remark(),getCurrentEmpId());return Result.ok();
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m6/TenderController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m6/TenderController.java
+new file mode 100644
+index 0000000..4d487d0
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m6/TenderController.java
+@@ -0,0 +1,72 @@
++package cn.edu.hebeu.smbp.controller.m6;
++
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.service.impl.m6.TenderService;
++import jakarta.validation.Valid;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/billing/tenders")
++public class TenderController {
++    private final TenderService tenders;
++
++    /**
++     * 方法描述: 按权限查看预收记录或缴费拆分
++     * @param payId 缴费单编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping
++    @PreAuthorize("hasAnyRole('CASHIER','PATIENT','FINANCE','ADMIN')")
++    public Result<?> list(@RequestParam(required=false) Long payId) {
++        return Result.ok(tenders.list(payId));
++    }
++
++    /**
++     * 方法描述: 核实本地入账及退费状态
++     * @param bizType 业务类型
++     * @param bizId 业务单编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/status")
++    @PreAuthorize("hasAnyRole('CASHIER','PATIENT')")
++    public Result<?> status(@RequestParam int bizType, @RequestParam long bizId) {
++        return Result.ok(tenders.status(bizType,bizId));
++    }
++
++    /**
++     * 方法描述: 收取预收款或结清尾款
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping
++    @PreAuthorize("hasAnyRole('CASHIER','PATIENT')")
++    @AntiRepeat(biz="tender",key="#req.requestId")
++    public Result<?> pay(@Valid @RequestBody TenderService.Submit req) {
++        return Result.ok(tenders.collect(req));
++    }
++
++    /**
++     * 方法描述: 核销尚未结算的预收款
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/{id}/void")
++    @PreAuthorize("hasRole('CASHIER')")
++    @AntiRepeat(biz="tender-void",key="#id")
++    public Result<?> cancel(@PathVariable long id) {
++        tenders.cancel(id);
++        return Result.ok();
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m7/AnalyticsController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m7/AnalyticsController.java
+new file mode 100644
+index 0000000..7313574
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m7/AnalyticsController.java
+@@ -0,0 +1,82 @@
++package cn.edu.hebeu.smbp.controller.m7;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m7.AnalyticsService;
++import com.alibaba.excel.EasyExcel;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/insights")
++public class AnalyticsController {
++    private final AnalyticsService insights;
++    /**
++     * 方法描述: 获取本人的费用及渠道估计
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/advice")
++    @PreAuthorize("hasRole('PATIENT')")
++    public Result<?> personal(){return Result.ok(insights.advice());}
++    /**
++     * 方法描述: 统计收入和挂号趋势及库存消耗
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/summary")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
++    public Result<?> summary(@RequestParam LocalDate start,@RequestParam LocalDate end){
++        return Result.ok(insights.summary(start,end));
++    }
++    /**
++     * 方法描述: 查询医保分摊和退费流水
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/insurance")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
++    public Result<?> insurance(@RequestParam LocalDate start,@RequestParam LocalDate end){
++        return Result.ok(insights.insurance(start,end));
++    }
++    /**
++     * 方法描述: 导出医保核对工作簿
++     * @param start 起始日期
++     * @param end 截止日期
++     * @param response 文件响应
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @GetMapping("/insurance.xlsx")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
++    public void export(@RequestParam LocalDate start,@RequestParam LocalDate end,HttpServletResponse response) throws IOException {
++        var data=insights.insurance(start,end);
++        var head=List.of("缴费单号","收款时间","总额","统筹","个人账户","自付","退费单号","退费时间").stream().map(List::of).toList();
++        var keys=List.of("payNo","paidAt","total","fund","account","personal","refundNo","refundedAt");
++        var rows=data.stream().map(r->keys.stream().map(k->{
++            Object v=r.get(k);
++            return v instanceof Number ? v : Objects.toString(v,"");
++        }).toList()).toList();
++        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
++        response.setHeader("Content-Disposition","attachment; filename=insurance.xlsx");
++        EasyExcel.write(response.getOutputStream()).head(head).autoCloseStream(false).sheet("医保对账明细").doWrite(rows);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m7/ExchangeController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m7/ExchangeController.java
+new file mode 100644
+index 0000000..f73fd38
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m7/ExchangeController.java
+@@ -0,0 +1,95 @@
++package cn.edu.hebeu.smbp.controller.m7;
++
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m7.ExchangeService;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/exchange")
++@PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
++public class ExchangeController {
++    private final ExchangeService exchange;
++    private final cn.edu.hebeu.smbp.service.impl.m7.ClinicalExchangeService clinical;
++
++    /**
++     * 方法描述: 凭挂号单或卡号定位脱敏档案
++     * @param refNo 本地凭证号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/his/patient")
++    @PreAuthorize("hasRole('CASHIER')")
++    public Result<?> patient(@RequestParam String refNo){
++        return Result.ok(clinical.lookup(refNo));
++    }
++
++    /**
++     * 方法描述: 核实归属并接收外部检查结果
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/exam-result")
++    @PreAuthorize("hasRole('DOCTOR')")
++    @AntiRepeat(biz="exam-import",key="#form.network + #form.externalId")
++    public Result<?> uploadResult(@RequestBody @Valid cn.edu.hebeu.smbp.service.impl.m7.ClinicalExchangeService.Report form){
++        clinical.importReport(form);
++        return Result.ok();
++    }
++    /**
++     * 方法描述: 查看最近的外部回执处理状态
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping
++    public Result<?> list(){return Result.ok(exchange.list());}
++    /**
++     * 方法描述: 按平台及外部流水号登记回执
++     * @param event 外部回执
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping
++    @AntiRepeat(biz="integration-event",key="#event.externalId")
++    public Result<?> register(@RequestBody @Valid ExchangeService.Event event){
++        exchange.register(event);return Result.ok();
++    }
++    /**
++     * 方法描述: 重新比对外部回执与本地单据
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/{id}/check")
++    @AntiRepeat(biz="check-event",key="#id")
++    public Result<?> check(@PathVariable long id){exchange.check(id);return Result.ok();}
++    /**
++     * 方法描述: 保存人工核对意见
++     * @param id 目标记录编号
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/{id}/decision")
++    @AntiRepeat(biz="complete-event",key="#id")
++    public Result<?> decide(@PathVariable long id,@Valid @RequestBody ExchangeService.Decision form){
++        exchange.decide(id,form);return Result.ok();
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m7/FinanceController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m7/FinanceController.java
+new file mode 100644
+index 0000000..c277ca2
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m7/FinanceController.java
+@@ -0,0 +1,119 @@
++package cn.edu.hebeu.smbp.controller.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.common.result.Result;
++import cn.edu.hebeu.smbp.common.aspect.AntiRepeat;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.*;
++
++import cn.edu.hebeu.smbp.service.impl.m7.FinanceService;
++import cn.edu.hebeu.smbp.service.impl.m6.RefundService;
++import cn.edu.hebeu.smbp.dto.m6.BillingForm;
++@RestController
++@RequiredArgsConstructor
++@RequestMapping("/api/v1/finance")
++@PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
++public class FinanceController {
++    private final FinanceService finance;
++    private final RefundService refunds;
++    /**
++     * 方法描述: 查看交班及月结快照
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/closings")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE','CASHIER')")
++    public Result<?> history(){return Result.ok(finance.history());}
++    /**
++     * 方法描述: 计算交班或月结应核金额
++     * @param day 核对日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/expected")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE','CASHIER')")
++    public Result<?> expected(@RequestParam LocalDate day){return Result.ok(finance.expected(day));}
++    /**
++     * 方法描述: 确认交班或月结快照
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/close")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE','CASHIER')")
++    @AntiRepeat(biz="close-period",key="#form.day")
++    public Result<?> closing(@RequestBody @Valid FinanceService.Close form){
++        finance.close(form);return Result.ok();
++    }
++    /**
++     * 方法描述: 查询外部账单核对记录
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @GetMapping("/checks")
++    public Result<?> checks(){return Result.ok(finance.differences());}
++    /**
++     * 方法描述: 比对导入流水并跟踪差异
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/checks")
++    @AntiRepeat(biz="check-import",key="#form.source")
++    public Result<?> reconcile(@RequestBody @Valid FinanceService.Import form){return Result.ok(finance.reconcile(form));}
++    /**
++     * 方法描述: 解析上传文件并比对差异
++     * @param source 账单来源
++     * @param file 对账文件
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping(value="/checks/file",consumes="multipart/form-data")
++    @AntiRepeat(biz="check-import",key="#source")
++    public Result<?> upload(@RequestParam String source,
++                            @RequestParam("file") org.springframework.web.multipart.MultipartFile file){
++        return Result.ok(finance.reconcile(cn.edu.hebeu.smbp.service.impl.m7.ReconciliationFile.parse(source,file)));
++    }
++    /**
++     * 方法描述: 记录差异处理说明
++     * @param id 目标记录编号
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/checks/{id}")
++    @AntiRepeat(biz="check-resolution",key="#id")
++    public Result<?> resolve(@PathVariable long id,@RequestBody @Valid FinanceService.Resolution form){
++        finance.resolve(id,form);return Result.ok();
++    }
++    /**
++     * 方法描述: 按原业务状态执行整单冲正
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 操作结果
++     **/
++    @PostMapping("/reversal")
++    @PreAuthorize("hasRole('CASHIER')")
++    @AntiRepeat(biz="refund",key="#form.payId")
++    public Result<?> reversal(@RequestBody @Valid BillingForm.Refund form){
++        String reason="错收冲正 · "+form.reason().strip();
++        if(reason.length()>200)throw new BizException(PARAM_INVALID,"请精简冲正原因");
++        return Result.ok(refunds.refund(new BillingForm.Refund(form.payId(),reason)));
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/controller/m7/ReportController.java b/src/main/java/cn/edu/hebeu/smbp/controller/m7/ReportController.java
+index ea707bc..eab68e3 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/controller/m7/ReportController.java
++++ b/src/main/java/cn/edu/hebeu/smbp/controller/m7/ReportController.java
+@@ -61,7 +61,7 @@ public class ReportController {
+      * @return: void
+      **/
+     @GetMapping("/admin-export")
+-    @PreAuthorize("hasRole('ADMIN')")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
+     public void adminExport(@Valid ReportRange range, HttpServletResponse response) throws IOException {
+         write(response, reports.export(range, null));
+     }
+@@ -81,7 +81,7 @@ public class ReportController {
+      * @return: 全院统计
+      **/
+     @GetMapping("/dashboard")
+-    @PreAuthorize("hasRole('ADMIN')")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
+     public Result<Dashboard> dashboard(@Valid ReportRange range) {
+         return Result.ok(reports.dashboard(range));
+     }
+@@ -93,7 +93,7 @@ public class ReportController {
+      * @return: 预测与支付建议
+      **/
+     @GetMapping("/forecast")
+-    @PreAuthorize("hasRole('ADMIN')")
++    @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
+     public Result<Forecast> forecast() {
+         return Result.ok(forecasts.forecast(LocalDate.now()));
+     }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/dto/m2/ItemForm.java b/src/main/java/cn/edu/hebeu/smbp/dto/m2/ItemForm.java
+index 2d4662f..469170b 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/dto/m2/ItemForm.java
++++ b/src/main/java/cn/edu/hebeu/smbp/dto/m2/ItemForm.java
+@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ 
+ public record ItemForm(@Size(max = 32) String itemCode, @Size(max = 100) String itemName,
+-                       @Min(1) @Max(3) Integer category, Long deptId,
++                       @Min(1) @Max(4) Integer category, Long deptId,
+                        @DecimalMin("0") @DecimalMax("99999999.99") BigDecimal unitPrice,
+                        @Min(0) @Max(2) Integer isReimbursable,
+                        @DecimalMin("0") @DecimalMax("1") BigDecimal reimburseRatio,
+diff --git a/src/main/java/cn/edu/hebeu/smbp/dto/m2/NoticeForm.java b/src/main/java/cn/edu/hebeu/smbp/dto/m2/NoticeForm.java
+index 116981d..16f16b5 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/dto/m2/NoticeForm.java
++++ b/src/main/java/cn/edu/hebeu/smbp/dto/m2/NoticeForm.java
+@@ -3,5 +3,8 @@ package cn.edu.hebeu.smbp.dto.m2;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ 
+-public record NoticeForm(@NotBlank @Size(max = 120) String title, @NotBlank String content) {
++public record NoticeForm(@NotBlank @Size(max = 120) String title, @NotBlank @Size(max = 16000) String content,
++                         @jakarta.validation.constraints.Pattern(regexp="ADMIN|FINANCE|DOCTOR|PHARMACIST|PATIENT|CASHIER") String targetRole,
++                         @jakarta.validation.constraints.Positive Long targetDept) {
++    public NoticeForm(String title, String content) { this(title, content, null, null); }
+ }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/dto/m4/ConsultForm.java b/src/main/java/cn/edu/hebeu/smbp/dto/m4/ConsultForm.java
+index 46a47c7..9d67525 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/dto/m4/ConsultForm.java
++++ b/src/main/java/cn/edu/hebeu/smbp/dto/m4/ConsultForm.java
+@@ -8,7 +8,10 @@ public final class ConsultForm {
+     private ConsultForm() {}
+ 
+     public record Draft(@Size(max = 500) String chiefComplaint, @Size(max = 500) String diagnosis,
+-                        @Size(max = 1000) String treatmentPlan) {}
++                        @Size(max = 1000) String treatmentPlan, @Size(max=2000) String presentHistory,
++                        @Pattern(regexp="门诊|住院") String encounterType, @Size(max=60) String ward) {
++        public Draft(String c, String d, String t) { this(c,d,t,null,null,null); }
++    }
+ 
+     public record Exams(@NotNull @Positive Long recordId, @NotEmpty List<@Valid @NotNull ExamItem> items) {}
+ 
+diff --git a/src/main/java/cn/edu/hebeu/smbp/dto/m5/MedicineForm.java b/src/main/java/cn/edu/hebeu/smbp/dto/m5/MedicineForm.java
+index 79a1f0b..106e5c3 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/dto/m5/MedicineForm.java
++++ b/src/main/java/cn/edu/hebeu/smbp/dto/m5/MedicineForm.java
+@@ -21,6 +21,10 @@ public class MedicineForm {
+     private String category;
+     @NotBlank @Size(max = 80)
+     private String spec;
++    @Size(max = 40)
++    private String dosageForm;
++    @Size(max = 120)
++    private String manufacturer;
+     @NotBlank @Size(max = 20)
+     private String unit;
+     @NotBlank @Size(max = 100)
+@@ -70,6 +74,8 @@ public class MedicineForm {
+         drug.setDrugName(drugName);
+         drug.setCategory(category);
+         drug.setSpec(spec);
++        drug.setDosageForm(dosageForm);
++        drug.setManufacturer(manufacturer);
+         drug.setUnit(unit);
+         drug.setSupplierName(supplierName);
+         drug.setPurchasePrice(purchasePrice.setScale(2, RoundingMode.HALF_UP));
+diff --git a/src/main/java/cn/edu/hebeu/smbp/entity/MedicalRecord.java b/src/main/java/cn/edu/hebeu/smbp/entity/MedicalRecord.java
+index 0a405fc..0b1ce6e 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/entity/MedicalRecord.java
++++ b/src/main/java/cn/edu/hebeu/smbp/entity/MedicalRecord.java
+@@ -15,6 +15,9 @@ public class MedicalRecord {
+     private Long recordId;
+     private Long regId;
+     private String chiefComplaint;
++    private String presentHistory;
++    private String encounterType;
++    private String ward;
+     private String diagnosis;
+     private String treatmentPlan;
+     private Integer isLocked;
+diff --git a/src/main/java/cn/edu/hebeu/smbp/entity/Medicine.java b/src/main/java/cn/edu/hebeu/smbp/entity/Medicine.java
+index 3399714..483ef0e 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/entity/Medicine.java
++++ b/src/main/java/cn/edu/hebeu/smbp/entity/Medicine.java
+@@ -18,6 +18,8 @@ public class Medicine {
+     private String drugName;
+     private String category;
+     private String spec;
++    private String dosageForm;
++    private String manufacturer;
+     private String unit;
+     private String supplierName;
+     private BigDecimal purchasePrice;
+diff --git a/src/main/java/cn/edu/hebeu/smbp/entity/Notice.java b/src/main/java/cn/edu/hebeu/smbp/entity/Notice.java
+index 73410c9..237812f 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/entity/Notice.java
++++ b/src/main/java/cn/edu/hebeu/smbp/entity/Notice.java
+@@ -15,6 +15,8 @@ public class Notice {
+     private Long noticeId;
+     private String title;
+     private String content;
++    private String targetRole;
++    private Long targetDept;
+     private Long publisherId;
+     private Integer status;
+     private LocalDateTime publishedAt;
+diff --git a/src/main/java/cn/edu/hebeu/smbp/mapper/m7/AuditLockMapper.java b/src/main/java/cn/edu/hebeu/smbp/mapper/m7/AuditLockMapper.java
+index fe51f65..bd5a4a5 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/mapper/m7/AuditLockMapper.java
++++ b/src/main/java/cn/edu/hebeu/smbp/mapper/m7/AuditLockMapper.java
+@@ -8,4 +8,13 @@ import org.apache.ibatis.annotations.Select;
+ public interface AuditLockMapper {
+     @Select("SELECT pay_id FROM payment_order WHERE pay_id = #{payId} FOR UPDATE")
+     Long lockPayment(@Param("payId") Long payId);
++
++    @Select("""
++        SELECT p.total_amount FROM payment_order p
++        JOIN payment_order current_order ON current_order.pay_id=#{payId}
++        WHERE p.biz_type=current_order.biz_type AND p.status=1 AND p.pay_id < current_order.pay_id
++          AND (p.insurance_amount+p.personal_account_amount)>0
++        ORDER BY p.pay_id DESC LIMIT 200
++        """)
++    java.util.List<java.math.BigDecimal> history(@Param("payId") Long payId);
+ }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/AccessService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/AccessService.java
+new file mode 100644
+index 0000000..dc09c05
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/AccessService.java
+@@ -0,0 +1,85 @@
++package cn.edu.hebeu.smbp.service.impl.m1;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.stereotype.Service;
++
++import cn.edu.hebeu.smbp.common.aspect.ActivityAspect;
++@Service
++@RequiredArgsConstructor
++public class AccessService {
++    private final JdbcTemplate db;
++    private final AuthCache cache;
++
++    public record Restriction(@Pattern(regexp="CASHIER|PHARMACIST|FINANCE") @NotNull String role,
++                              @NotBlank String resource, boolean blocked) {}
++    public record Rename(@Pattern(regexp="[A-Za-z0-9_.-]{3,50}") @NotNull String username) {}
++    /**
++     * 方法描述: 查询账号和所属角色
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> users(){
++        return db.queryForList("""
++          SELECT u.user_id AS userId, u.username, u.status, r.role_code AS roleCode,
++                 e.emp_id AS empId, e.emp_no AS empNo FROM sys_user u
++          JOIN sys_role r ON r.role_id=u.role_id LEFT JOIN employee e ON e.user_id=u.user_id
++          ORDER BY u.user_id DESC
++          """);
++    }
++    /**
++     * 方法描述: 查询最近的脱敏请求记录
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> logs(){
++        return db.queryForList("SELECT log_id AS id,user_id AS userId,role_code AS roleCode,action,result_code AS code,logged_at AS createdAt FROM activity_log ORDER BY log_id DESC LIMIT 500");
++    }
++    /**
++     * 方法描述: 列出敏感操作限制
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> restrictions(){
++        return db.queryForList("SELECT role_code AS role,resource FROM role_restriction");
++    }
++    /**
++     * 方法描述: 修改其他账号的登录名
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void rename(long id,Rename req){
++        if(id==getCurrentUserId()) throw new BizException(BIZ_RULE_INVALID,"不能修改自己的登录名");
++        if(db.update("UPDATE sys_user SET username=? WHERE user_id=?",req.username(),id)!=1)
++            throw new BizException(NOT_FOUND);
++        cache.evictAfterCommit(id);
++    }
++    /**
++     * 方法描述: 调整指定角色的敏感操作限制
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void restrict(Restriction req){
++        if(!ActivityAspect.SCOPE.containsValue(req.resource())) throw new BizException(PARAM_INVALID);
++        if(req.blocked()) db.update("INSERT IGNORE INTO role_restriction VALUES(?,?)",req.role(),req.resource());
++        else db.update("DELETE FROM role_restriction WHERE role_code=? AND resource=?",req.role(),req.resource());
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/EmployeeService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/EmployeeService.java
+index 4b8d42c..b1f8b9d 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/EmployeeService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m1/EmployeeService.java
+@@ -24,7 +24,7 @@ import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
+ @Service
+ @RequiredArgsConstructor
+ public class EmployeeService {
+-    private static final Set<String> STAFF = Set.of(RoleCode.ADMIN, RoleCode.CASHIER,
++    private static final Set<String> STAFF = Set.of(RoleCode.ADMIN, RoleCode.FINANCE, RoleCode.CASHIER,
+             RoleCode.DOCTOR, RoleCode.PHARMACIST);
+     private final EmployeeMapper employees;
+     private final DepartmentMapper departments;
+@@ -166,7 +166,14 @@ public class EmployeeService {
+         changeStatus(lockByUser(userId), lockUser(userId), status);
+     }
+ 
++    private void protectSelf(Long userId) {
++        var current = cn.edu.hebeu.smbp.common.security.SecurityContextUtil.getCurrentUserOrNull();
++        if (current != null && userId.equals(current.getUserId()))
++            throw new BizException(BIZ_RULE_INVALID, "不能停用自己的账号或更改自己的角色");
++    }
++
+     private void changeStatus(Employee emp, SysUser user, int status) {
++        if (status == DISABLE) protectSelf(user.getUserId());
+         if (status == DISABLE && emp != null) checkDoctor(emp, user);
+         checkWrite(users.update(null, new UpdateWrapper<SysUser>().eq("user_id", user.getUserId())
+                 .eq("status", user.getStatus()).set("status", status)));
+@@ -183,6 +190,7 @@ public class EmployeeService {
+      **/
+     @Transactional(rollbackFor = Exception.class)
+     public void assignRole(Long userId, String code) {
++        protectSelf(userId);
+         Employee emp = lockByUser(userId);
+         SysUser user = lockUser(userId);
+         if (emp == null) throw new BizException(BIZ_RULE_INVALID, "仅员工可分配角色");
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/CalendarService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/CalendarService.java
+new file mode 100644
+index 0000000..942e084
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/CalendarService.java
+@@ -0,0 +1,38 @@
++package cn.edu.hebeu.smbp.service.impl.m2;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++@RequiredArgsConstructor
++public class CalendarService {
++    private final JdbcTemplate db;
++    /**
++     * 方法描述: 按日期及当前身份查询排班
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> range(LocalDate start, LocalDate end) {
++        if (end.isBefore(start) || end.isAfter(start.plusDays(30))) throw new BizException(PARAM_INVALID);
++        Long doc=hasRole("DOCTOR")?getCurrentEmpId():null;
++        return db.queryForList("""
++          SELECT s.schedule_id AS scheduleId,s.doctor_id AS doctorId,e.full_name AS doctorName,
++                 s.dept_id AS deptId,d.dept_name AS deptName,s.work_date AS workDate,s.time_slot AS timeSlot,
++                 s.reg_fee AS regFee,s.total_slots AS totalSlots,s.remaining_slots AS remainingSlots,s.status
++          FROM doctor_schedule s JOIN employee e ON s.doctor_id=e.emp_id JOIN department d ON d.dept_id=s.dept_id
++          WHERE s.work_date BETWEEN ? AND ? AND (? IS NULL OR s.doctor_id=?)
++          ORDER BY work_date,time_slot,doctor_id
++          """,start,end,doc,doc);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/DoctorScheduleService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/DoctorScheduleService.java
+index f41661d..fbe40c6 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/DoctorScheduleService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/DoctorScheduleService.java
+@@ -31,6 +31,8 @@ import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
+ public class DoctorScheduleService implements ScheduleSlotApi {
+     private final DoctorScheduleMapper schedules;
+     private final ScheduleReadMapper reads;
++    @org.springframework.beans.factory.annotation.Autowired
++    private NoticeService announcements;
+     private final DepartmentMapper departments;
+     private final RegistrationMapper registrations;
+ 
+@@ -201,5 +203,13 @@ public class DoctorScheduleService implements ScheduleSlotApi {
+                 .eq("total_slots", slot.getTotalSlots()).eq("remaining_slots", slot.getRemainingSlots())
+                 .set("total_slots", total).set("remaining_slots", total - booked).set("status", next));
+         if (rows != 1) throw new BizException(CONCURRENT_CONFLICT);
++        if (next != slot.getStatus() && announcements != null) {
++            var info = getScheduleSnapshot(id);
++            String change = next == CLOSED ? "停诊" : "恢复出诊";
++            String when = slot.getWorkDate() + " " + List.of("", "上午","下午","晚间").get(slot.getTimeSlot());
++            Long notice = announcements.create(new cn.edu.hebeu.smbp.dto.m2.NoticeForm(
++                    change + "通知 · " + info.getDeptName(), when + " " + info.getDoctorName() + " 医生" + change + "，请按最新排班预约。"));
++            announcements.publishOrOffline(notice, 1);
++        }
+     }
+ }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/NoticeService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/NoticeService.java
+index 879353b..a417463 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/NoticeService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m2/NoticeService.java
+@@ -24,6 +24,8 @@ import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
+ @RequiredArgsConstructor
+ public class NoticeService {
+     private final NoticeMapper notices;
++    @org.springframework.beans.factory.annotation.Autowired
++    private cn.edu.hebeu.smbp.mapper.EmployeeMapper employees;
+     private final BaseCache cache;
+ 
+     /**
+@@ -33,8 +35,18 @@ public class NoticeService {
+      * @return: 已发布公告列表
+      **/
+     public List<Notice> listPublished() {
++        var actor = SecurityContextUtil.getCurrentUserOrNull();
++        Long dept = null;
++        if (actor != null && actor.getEmpId() != null) {
++            var employee = employees.selectById(actor.getEmpId());
++            if (employee != null) dept = employee.getDeptId();
++        }
++        Long currentDept = dept;
+         return cache.list(BASE_NOTICES, Notice.class, () -> notices.selectList(new QueryWrapper<Notice>()
+-                .eq("status", PUBLISHED).orderByDesc("published_at", "notice_id")));
++                .eq("status", PUBLISHED).orderByDesc("published_at", "notice_id"))).stream()
++                .filter(row -> row.getTargetRole() == null || actor != null && row.getTargetRole().equals(actor.getRoleCode()))
++                .filter(row -> row.getTargetDept() == null || row.getTargetDept().equals(currentDept))
++                .toList();
+     }
+ 
+     /**
+@@ -60,6 +72,8 @@ public class NoticeService {
+         Notice notice = new Notice();
+         notice.setTitle(req.title());
+         notice.setContent(req.content());
++        notice.setTargetRole(req.targetRole());
++        notice.setTargetDept(req.targetDept());
+         notice.setPublisherId(SecurityContextUtil.getCurrentEmpId());
+         notice.setStatus(DRAFT);
+         invalidate(notices.insert(notice));
+@@ -76,7 +90,8 @@ public class NoticeService {
+      **/
+     @Transactional(rollbackFor = Exception.class)
+     public void edit(Long id, NoticeForm req) {
+-        invalidate(notices.update(null, current(id).set("title", req.title()).set("content", req.content())));
++        invalidate(notices.update(null, current(id).set("title", req.title()).set("content", req.content())
++                .set("target_role", req.targetRole()).set("target_dept", req.targetDept())));
+     }
+ 
+     /**
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m3/IdentityService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m3/IdentityService.java
+new file mode 100644
+index 0000000..2c45dda
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m3/IdentityService.java
+@@ -0,0 +1,36 @@
++package cn.edu.hebeu.smbp.service.impl.m3;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.stereotype.Service;
++
++@Service
++@RequiredArgsConstructor
++public class IdentityService {
++    private final JdbcTemplate db;
++    public record Correction(@Pattern(regexp="[0-9]{17}[0-9Xx]") @NotBlank String idCard,
++                             @NotBlank @Pattern(regexp="[0-9]{3}[0-9Xx]") String previousSuffix){}
++
++    /**
++     * 方法描述: 核对原证件后更正患者身份信息
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void correct(long id, Correction req) {
++        if(db.update("UPDATE patient SET id_card=? WHERE patient_id=? AND RIGHT(id_card,4)=?",
++                req.idCard().toUpperCase(Locale.ROOT),id,req.previousSuffix())!=1)
++            throw new BizException(BIZ_RULE_INVALID,"原证件末四位核验失败");
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/MedicalRecordService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/MedicalRecordService.java
+index f92ca3b..463106a 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/MedicalRecordService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/MedicalRecordService.java
+@@ -27,6 +27,8 @@ public class MedicalRecordService {
+     private final ExamOrderMapper exams;
+     private final PrescriptionMapper prescriptions;
+     private final ConsultReadMapper reads;
++    @org.springframework.beans.factory.annotation.Autowired
++    private org.springframework.jdbc.core.JdbcTemplate history;
+ 
+     /**
+      * 方法描述: 载入已有草稿或调用挂号模块开始接诊并新建草稿
+@@ -68,9 +70,17 @@ public class MedicalRecordService {
+         var record = draft(regId, doctorId);
+         changed(records.update(null, current(record)
+                 .set(form.chiefComplaint() != null, "chief_complaint", form.chiefComplaint())
++                .set(form.presentHistory() != null, "present_history", form.presentHistory())
++                .set(form.encounterType() != null, "encounter_type", form.encounterType())
++                .set(form.ward() != null, "ward", form.ward())
+                 .set(form.diagnosis() != null, "diagnosis", form.diagnosis())
+                 .set(form.treatmentPlan() != null, "treatment_plan", form.treatmentPlan())
+                 .setSql("updated_at = NOW()")));
++        if (history != null) history.update("""
++                INSERT INTO record_revision(record_id,doctor_id,chief_complaint,present_history,diagnosis,treatment_plan,encounter_type,ward)
++                SELECT record_id,?,chief_complaint,present_history,diagnosis,treatment_plan,encounter_type,ward
++                FROM medical_record WHERE record_id=?
++                """, doctorId, record.getRecordId());
+     }
+ 
+     /**
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/VisitHistoryService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/VisitHistoryService.java
+new file mode 100644
+index 0000000..d616120
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m4/VisitHistoryService.java
+@@ -0,0 +1,49 @@
++package cn.edu.hebeu.smbp.service.impl.m4;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++@RequiredArgsConstructor
++public class VisitHistoryService {
++    private final JdbcTemplate db;
++
++    /**
++     * 方法描述: 读取有权查阅的病历及版本
++     * 患者仅查本人，医生仅从自己的接诊记录进入，历史限定本人经手的病例。
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public Map<String,Object> history(long id) {
++        var patient=hasRole("PATIENT")?getCurrentPatientId():null;
++        var doctor=hasRole("DOCTOR")?getCurrentEmpId():null;
++        var ids=db.queryForList("""
++           SELECT r.patient_id FROM registration r JOIN doctor_schedule s USING(schedule_id)
++           JOIN medical_record m USING(reg_id) WHERE r.reg_id=? AND (r.patient_id=? OR s.doctor_id=?)
++           """,Long.class,id,patient,doctor);
++        if(ids.isEmpty()) throw new BizException(NOT_FOUND);
++        var visits=db.queryForList("""
++            SELECT r.reg_id AS regId,r.reg_no AS regNo,s.work_date AS visitDate,d.dept_name AS dept,
++                   m.encounter_type AS kind,m.chief_complaint AS chief,m.present_history AS history,m.diagnosis,
++                   m.treatment_plan AS plan,m.ward FROM registration r JOIN medical_record m USING(reg_id)
++            JOIN doctor_schedule s USING(schedule_id) JOIN department d ON s.dept_id=d.dept_id
++            WHERE r.patient_id=? AND (? IS NULL OR s.doctor_id=?) AND m.is_locked=1 ORDER BY r.reg_id DESC LIMIT 100
++            """,ids.get(0),doctor,doctor);
++        var revisions=doctor==null?List.of():db.queryForList("""
++            SELECT v.revision_id AS id,v.saved_at AS savedAt,v.doctor_id AS doctorId,v.chief_complaint AS chief,
++                   v.present_history AS history,v.diagnosis,v.treatment_plan AS plan,v.encounter_type AS kind,v.ward
++            FROM record_revision v JOIN medical_record m USING(record_id) WHERE m.reg_id=? ORDER BY revision_id DESC
++            """, id);
++        return Map.of("visits",visits,"revisions",revisions);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m5/MedicineManageServiceImpl.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m5/MedicineManageServiceImpl.java
+index 2a0bb40..165c724 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m5/MedicineManageServiceImpl.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m5/MedicineManageServiceImpl.java
+@@ -118,6 +118,25 @@ public class MedicineManageServiceImpl {
+         change(current, new UpdateWrapper<>(), delta, STOCKTAKE, empId, form.remark());
+     }
+ 
++    /**
++     * 方法描述: 登记非处方出库并扣减库存
++     * 领用或报损沿用库存调整类型，备注标明出库用途。
++     * @param drugId 药品编号
++     * @param quantity 请求参数
++     * @param reason 请求参数
++     * @param operator 请求参数
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor = Exception.class)
++    public void outbound(Long drugId, int quantity, String reason, Long operator) {
++        Medicine current = lock(medicines, drugId);
++        if (quantity <= 0 || quantity > current.getStockQty())
++            throw new BizException(BIZ_RULE_INVALID, "出库数量须为正且不能超过可用库存");
++        change(current, new UpdateWrapper<>(), -quantity, STOCKTAKE, operator, "出库 · " + reason);
++    }
++
+     private void change(Medicine current, UpdateWrapper<Medicine> update, long delta,
+                         int type, Long empId, String remark) {
+         long after = current.getStockQty() + delta;
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/PaymentService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/PaymentService.java
+index 7ef6e17..2172d94 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/PaymentService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/PaymentService.java
+@@ -27,6 +27,8 @@ public class PaymentService {
+     private final ConsultBillingApi consult;
+     private final BillingReadMapper reads;
+     private final PaymentOrderMapper orders;
++    @org.springframework.beans.factory.annotation.Autowired
++    private TenderBook tenders;
+     private final MedicalCardService cards;
+     private final ApplicationEventPublisher events;
+ 
+@@ -57,7 +59,7 @@ public class PaymentService {
+         return calculate(form.bizType(), form.bizId(), form.forceSelfPay());
+     }
+ 
+-    private void checkOwner(int type, Long id) {
++    void checkOwner(int type, Long id) {
+         if (SecurityContextUtil.hasRole(RoleCode.PATIENT)) {
+             Long owner = reads.billOwner(type, id);
+             if (owner == null) throw new BizException(NOT_FOUND, "业务单据不存在");
+@@ -86,6 +88,11 @@ public class PaymentService {
+      **/
+     @Transactional(rollbackFor = Exception.class)
+     public PaymentOrder settle(BillingForm.Settle form) {
++        if (tenders != null) tenders.requireEmpty(form.bizType(),form.bizId());
++        return finish(form,null,null);
++    }
++
++    PaymentOrder finish(BillingForm.Settle form, java.math.BigDecimal collected, java.math.BigDecimal cardAmount) {
+         int type = form.bizType();
+         Long id = form.bizId();
+         if (type == REGISTRATION) {
+@@ -98,7 +105,10 @@ public class PaymentService {
+         var split = calculate(type, id, form.forceSelfPay());
+         boolean patient = SecurityContextUtil.hasRole(RoleCode.PATIENT);
+         Integer method = form.payMethod();
+-        if (split.selfPayAmount().signum() == 0) {
++        if (collected != null) {
++            if (collected.compareTo(split.selfPayAmount()) != 0)
++                throw new BizException(CONCURRENT_CONFLICT, "应付金额已变更，请重新试算");
++        } else if (split.selfPayAmount().signum() == 0) {
+             method = PayMethod.FULL_INSURANCE;
+         } else if (method == null || method < PayMethod.MEDICAL_CARD || method > PayMethod.BANK_CARD
+                 || (patient && method == PayMethod.CASH) || (method == PayMethod.MEDICAL_CARD && form.cardId() == null)) {
+@@ -120,9 +130,19 @@ public class PaymentService {
+             case PRESCRIPTION -> order.setRxId(id);
+             case EXAM -> order.setExamId(id);
+         }
+-        MedicalCard card = method == PayMethod.MEDICAL_CARD ? cards.lockForPayment(form.cardId(), order) : null;
++        PaymentOrder debit = order;
++        if (cardAmount != null && cardAmount.signum() > 0) {
++            debit = new PaymentOrder();
++            debit.setSelfPayAmount(cardAmount);
++            debit.setPatientId(order.getPatientId());
++            debit.setCashierId(order.getCashierId());
++        }
++        MedicalCard card = (method == PayMethod.MEDICAL_CARD || debit != order) ? cards.lockForPayment(form.cardId(), debit) : null;
+         orders.insert(order);
+-        if (card != null) cards.consume(card, order);
++        if (card != null) {
++            debit.setPayId(order.getPayId());
++            cards.consume(card, debit);
++        }
+         switch (type) {
+             case REGISTRATION -> registrations.markRegPaid(id, split.totalAmount());
+             case PRESCRIPTION -> consult.markRxPaid(id);
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/RefundService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/RefundService.java
+index c1eb4c0..1b4dfa0 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/RefundService.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/RefundService.java
+@@ -23,6 +23,8 @@ import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
+ @Service
+ public class RefundService {
+     private final PaymentOrderMapper orders;
++    @org.springframework.beans.factory.annotation.Autowired
++    private TenderBook tenders;
+     private final RefundRecordMapper refunds;
+     private final BillingReadMapper reads;
+     private final RegistrationBillingApi registrations;
+@@ -72,7 +74,15 @@ public class RefundService {
+         int changed = orders.update(null, new UpdateWrapper<PaymentOrder>().eq("pay_id", form.payId())
+                 .eq("status", PayStatus.PAID).set("status", PayStatus.REFUNDED));
+         if (changed != 1) throw new BizException(CONCURRENT_CONFLICT);
++        var cardAmount = tenders == null ? null : tenders.reverse(order);
+         if (order.getPayMethod() == PayMethod.MEDICAL_CARD) cards.refund(order, operator);
++        if (order.getPayMethod() == 6 && cardAmount != null && cardAmount.signum() > 0) {
++            PaymentOrder portion = new PaymentOrder();
++            portion.setPayId(order.getPayId());
++            portion.setPatientId(order.getPatientId());
++            portion.setSelfPayAmount(cardAmount);
++            cards.refund(portion, operator);
++        }
+ 
+         switch (order.getBizType()) {
+             case PayBizType.REGISTRATION -> registrations.markRegRefunded(order.getRegId());
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderBook.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderBook.java
+new file mode 100644
+index 0000000..588c145
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderBook.java
+@@ -0,0 +1,43 @@
++package cn.edu.hebeu.smbp.service.impl.m6;
++
++import java.math.BigDecimal;
++import java.util.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.entity.PaymentOrder;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++
++/** 分次实收台账。只在最后一次收齐时确认收入，原始业务单仍保持唯一。 */
++@Service
++@RequiredArgsConstructor
++public class TenderBook {
++    private final JdbcTemplate db;
++
++    void lock(int type, Long id) {
++        db.update("INSERT INTO bill_guard VALUES(?,?) ON DUPLICATE KEY UPDATE biz_id=biz_id",type,id);
++    }
++
++    BigDecimal collected(int type, Long id) {
++        return db.queryForObject("SELECT COALESCE(SUM(amount),0) FROM tender WHERE biz_type=? AND biz_id=? AND status='OPEN'",
++                BigDecimal.class,type,id);
++    }
++
++    void requireEmpty(int type, Long id) {
++        lock(type,id);
++        if (collected(type,id).signum() != 0)
++            throw new BizException(BIZ_STATUS_INVALID,"存在预收款，请按剩余金额续缴或先退回预收款");
++    }
++
++    void complete(int type, Long id, Long payId) {
++        db.update("UPDATE tender SET status='PAID',pay_id=? WHERE biz_type=? AND biz_id=? AND status='OPEN'",payId,type,id);
++    }
++
++    BigDecimal reverse(PaymentOrder order) {
++        Long id = order.getPayId();
++        var card = db.queryForObject("SELECT COALESCE(SUM(amount),0) FROM tender WHERE pay_id=? AND method=1 AND status='PAID'",BigDecimal.class,id);
++        db.update("UPDATE tender SET status='REFUNDED' WHERE pay_id=? AND status='PAID'",id);
++        return card;
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderService.java
+new file mode 100644
+index 0000000..7d09708
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m6/TenderService.java
+@@ -0,0 +1,156 @@
++package cn.edu.hebeu.smbp.service.impl.m6;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.dto.m6.BillingForm;
++import cn.edu.hebeu.smbp.entity.PaymentOrder;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import java.math.BigDecimal;
++import java.util.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++
++@Service
++@RequiredArgsConstructor
++public class TenderService {
++    private final PaymentService payments;
++    private final TenderBook book;
++    private final JdbcTemplate db;
++
++    public record Leg(@NotNull @Min(1) @Max(5) Integer method, @NotNull @Positive @Digits(integer=8,fraction=2) BigDecimal amount) {}
++    public record Submit(@Min(1) @Max(3) int bizType, @NotNull @Positive Long bizId, boolean forceSelfPay,
++                         @NotBlank @Pattern(regexp="[a-zA-Z0-9_-]{12,60}") String requestId,
++                         @NotEmpty @Size(max=5) List<@NotNull @Valid Leg> parts, @Positive Long cardId) {}
++    public record Receipt(BigDecimal collected, BigDecimal remaining, PaymentOrder order) {}
++
++    /**
++     * 方法描述: 汇总合法且不重复的缴费渠道
++     * @param parts 各渠道金额
++     * @param patient 是否患者自助
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public static BigDecimal sum(List<Leg> parts, boolean patient) {
++        Set<Integer> methods = new HashSet<>();
++        BigDecimal sum = BigDecimal.ZERO;
++        for (Leg part : parts) {
++            if (!methods.add(part.method()) || (patient && part.method()==2) || part.amount().signum()<=0)
++                throw new BizException(PARAM_INVALID,"支付渠道不能重复，患者不能选择现金");
++            sum = sum.add(part.amount());
++        }
++        return sum;
++    }
++
++    /**
++     * 方法描述: 锁定业务单并收取预收款或结清尾款
++     * 锁定业务单后复算，预收阶段不得扣医疗卡，也不能发药或接诊。
++     * @param s 收款请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    @Transactional(rollbackFor = Exception.class)
++    public Receipt collect(Submit s) {
++        boolean patient = hasRole("PATIENT");
++        var amount = sum(s.parts(),patient);
++        book.lock(s.bizType(),s.bizId());
++        if (db.queryForObject("SELECT COUNT(*) FROM tender WHERE request_id=?", Integer.class,s.requestId())>0)
++            throw new BizException(DUPLICATE_CONFLICT,"预收已登记，请刷新查单");
++        var bill = payments.preview(new BillingForm.Preview(s.bizType(),s.bizId(),s.forceSelfPay()));
++        var prior = book.collected(s.bizType(),s.bizId());
++        BigDecimal total = prior.add(amount);
++        var rest = bill.selfPayAmount().subtract(total);
++        if (rest.signum()<0) throw new BizException(BIZ_RULE_INVALID,"收款超过剩余自付金额，请刷新");
++        BigDecimal card = BigDecimal.ZERO;
++        for (Leg part : s.parts()) {
++            if (part.method()==1) {
++                if (s.cardId()==null || rest.signum()!=0)
++                    throw new BizException(BIZ_RULE_INVALID,"医疗卡只支持结清尾款时使用");
++                card=part.amount();
++            }
++            db.update("""
++                INSERT INTO tender(biz_type,biz_id,patient_id,operator_id,method,amount,request_id,card_id)
++                VALUES(?,?,?,?,?,?,?,?)
++                """,s.bizType(),s.bizId(),bill.patientId(),patient?null:getCurrentEmpId(),
++                    part.method(),part.amount(),s.requestId(),part.method()==1?s.cardId():null);
++        }
++        if (rest.signum()>0) return new Receipt(total,rest,null);
++        int method = db.queryForObject("""
++                SELECT IF(COUNT(DISTINCT method)>1,6,MIN(method)) FROM tender
++                WHERE biz_type=? AND biz_id=? AND status='OPEN'
++                """,Integer.class,s.bizType(),s.bizId());
++        var order=payments.finish(new BillingForm.Settle(s.bizType(),s.bizId(),s.forceSelfPay(),method,s.cardId()),total,card);
++        book.complete(s.bizType(),s.bizId(),order.getPayId());
++        return new Receipt(total,rest,order);
++    }
++
++    // 仅查本地支付终态和未结预收，不创建支付单。患者身份取自登录上下文。
++    /**
++     * 方法描述: 核实本地入账及退费状态
++     * @param type 业务类型
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    @Transactional(readOnly=true)
++    public Map<String,Object> status(int type,long id) {
++        String column=switch(type) {
++            case 1 -> "reg_id";
++            case 2 -> "rx_id";
++            case 3 -> "exam_id";
++            default -> throw new BizException(PARAM_INVALID);
++        };
++        payments.checkOwner(type,id);
++        var rows=db.queryForList("""
++            SELECT pay_id AS payId,pay_no AS payNo,patient_id AS patientId,paid_at AS paidAt,
++                total_amount AS totalAmount,insurance_amount AS insuranceAmount,
++                personal_account_amount AS personalAccountAmount,self_pay_amount AS selfPayAmount,
++                pay_method AS payMethod,status FROM payment_order WHERE
++            """ +column+"=?",id);
++        if(rows.isEmpty()) return Map.of("state","UNSETTLED","collected",book.collected(type,id));
++        var order=rows.get(0);
++        boolean paid=((Number)order.get("status")).intValue()==1;
++        return Map.of("state",paid?"PAID":"REFUNDED","order",order,
++                "parts",list(((Number)order.get("payId")).longValue()));
++    }
++
++    /**
++     * 方法描述: 按权限查看预收记录或缴费拆分
++     * @param payId 缴费单编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> list(Long payId) {
++        Long patient = hasRole("PATIENT") ? getCurrentPatientId():null;
++        return db.queryForList("""
++                SELECT id,biz_type AS bizType,biz_id AS bizId,patient_id AS patientId,operator_id AS operatorId,
++                       method,amount,created_at AS createdAt,status FROM tender
++                WHERE ((? IS NULL AND status='OPEN') OR pay_id=?) AND (? IS NULL OR patient_id=?)
++                ORDER BY id DESC
++                """,payId,payId,patient,patient);
++    }
++
++    /**
++     * 方法描述: 核销尚未结算的预收款
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor = Exception.class)
++    public void cancel(long id) {
++        var rows=db.queryForList("SELECT biz_type,biz_id FROM tender WHERE id=?",id);
++        if(rows.isEmpty()) throw new BizException(NOT_FOUND);
++        var row=rows.get(0);
++        book.lock(((Number)row.get("biz_type")).intValue(),((Number)row.get("biz_id")).longValue());
++        if(db.update("UPDATE tender SET status='VOID' WHERE id=? AND status='OPEN'",id)!=1)
++            throw new BizException(BIZ_STATUS_INVALID);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/AnalyticsService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/AnalyticsService.java
+new file mode 100644
+index 0000000..ed5db69
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/AnalyticsService.java
+@@ -0,0 +1,163 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++
++/** 已缴订单用于个人预测。运营统计按实际事件日期计算，退费单列。 */
++@Service
++@RequiredArgsConstructor
++public class AnalyticsService {
++    private final JdbcTemplate db;
++
++    /**
++     * 方法描述: 统计收入和挂号趋势及库存消耗
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public Map<String,Object> summary(LocalDate start, LocalDate end){
++        if(end.isBefore(start) || end.isAfter(start.plusDays(365))) throw new BizException(PARAM_INVALID,"统计区间最多 366 天");
++        var until=end.plusDays(1);
++        var days=db.queryForList("""
++          SELECT dt, SUM(net) AS income,SUM(n) AS registrations,SUM(covered) AS covered,SUM(gross) AS gross FROM (
++           SELECT DATE(paid_at) dt,total_amount net,0 n,insurance_amount+personal_account_amount covered,total_amount gross
++           FROM payment_order WHERE paid_at>=? AND paid_at<?
++           UNION ALL SELECT DATE(refunded_at),-refund_amount,0,0,0 FROM refund_record WHERE refunded_at>=? AND refunded_at<?
++           UNION ALL SELECT DATE(created_at),0,1,0,0 FROM registration WHERE created_at>=? AND created_at<?
++          ) flows GROUP BY dt ORDER BY dt
++          """,start,until,start,until,start,until);
++        var drugs=db.queryForList("""
++          SELECT m.drug_name AS name,m.unit, COALESCE(x.used,0) AS consumed,
++          m.stock_qty-COALESCE(x.since_start,0) AS opening,m.stock_qty-COALESCE(x.since_end,0) AS ending
++          FROM medicine m LEFT JOIN
++            (SELECT drug_id, SUM(IF(created_at<? AND change_type IN (2,3),-change_qty,0)) AS used,
++              SUM(change_qty) AS since_start, SUM(IF(created_at>=?,change_qty,0)) AS since_end
++             FROM medicine_stock_log WHERE created_at>=? GROUP BY drug_id) x ON x.drug_id=m.drug_id
++          ORDER BY consumed DESC,m.drug_id
++          """,until,until,start);
++        var items=db.queryForList("""
++          SELECT i.category,COUNT(*) AS qty,SUM(p.total_amount) AS amount FROM payment_order p
++          JOIN exam_order e USING(exam_id) JOIN medical_item i USING(item_id)
++          WHERE p.paid_at>=? AND p.paid_at<? GROUP BY i.category ORDER BY i.category
++          """,start,until);
++        // 先按收款日和退费日拆开事件，再按实际支付组成展开。医保分摊每单只计一次。
++        var channels=db.queryForList("""
++          WITH flow AS (
++            SELECT pay_id,0 AS reversed FROM payment_order WHERE paid_at>=? AND paid_at<?
++            UNION ALL SELECT pay_id,1 FROM refund_record WHERE refunded_at>=? AND refunded_at<?
++          ), parts AS (
++            SELECT COALESCE(t.method,p.pay_method) AS method, f.reversed, COALESCE(t.amount,p.self_pay_amount) AS amount
++              FROM flow f JOIN payment_order p USING(pay_id) LEFT JOIN tender t ON t.pay_id=p.pay_id
++              WHERE p.self_pay_amount>0
++            UNION ALL SELECT 7,f.reversed,p.insurance_amount FROM flow f JOIN payment_order p USING(pay_id)
++              WHERE p.insurance_amount>0
++            UNION ALL SELECT 8,f.reversed,p.personal_account_amount FROM flow f JOIN payment_order p USING(pay_id)
++              WHERE p.personal_account_amount>0
++          )
++          SELECT method,SUM(IF(reversed=0,amount,0)) AS gross,SUM(IF(reversed=1,amount,0)) AS refunds,
++            SUM(IF(reversed=1,-amount,amount)) AS net FROM parts GROUP BY method ORDER BY method
++          """,start,until,start,until);
++        return Map.of("days",days,"drugs",drugs,"items",items,"channels",channels);
++    }
++
++    /**
++     * 方法描述: 按本人历史样本估计下次自付与偏好渠道
++     * 以本人最近已支付单据做加权近邻回归，金额越接近当前预测，渠道投票权重越大。
++     * @param orders 按时间倒序的本人订单
++     * @param balance 可用卡余额
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public static Map<String,Object> estimate(List<Map<String,Object>> orders,BigDecimal balance){
++        Map<String,Object> answer=new LinkedHashMap<>();
++        answer.put("samples",orders.size());
++        answer.put("balance",balance);
++        if(orders.isEmpty()) return answer;
++        double sum=0,weights=0;
++        for(int i=0;i<orders.size();i++){
++            double w=Math.pow(.92,i);
++            sum+=((Number)orders.get(i).get("self_pay_amount")).doubleValue()*w;
++            weights+=w;
++        }
++        double target=sum/weights;
++        // 倒序序列中用历史第 i 笔预测它的下一笔 i-1，避免把当前样本放入训练标签。
++        if (orders.size() >= 6) {
++            record Neighbor(double distance, double next, int age) {}
++            List<Neighbor> neighbors = new ArrayList<>();
++            double last = ((Number)orders.get(0).get("self_pay_amount")).doubleValue();
++            for (int i = 1; i < orders.size(); i++) {
++                double v = ((Number)orders.get(i).get("self_pay_amount")).doubleValue();
++                double next = ((Number)orders.get(i-1).get("self_pay_amount")).doubleValue();
++                neighbors.add(new Neighbor(Math.abs(v-last), next, i));
++            }
++            neighbors.sort(Comparator.comparingDouble(Neighbor::distance));
++            sum = weights = 0;
++            for (Neighbor neighbor : neighbors.subList(0, 3)) {
++                double w = Math.pow(.92, neighbor.age()) / (1+neighbor.distance());
++                sum += neighbor.next() * w;
++                weights += w;
++            }
++            target = sum / weights;
++        }
++        double[] votes=new double[7];
++        for(int i=0;i<orders.size();i++){
++            var row=orders.get(i);
++            var v=((Number)row.get("self_pay_amount")).doubleValue();
++            int method=((Number)row.get("pay_method")).intValue();
++            if (method == 0) continue;
++            votes[method]+=Math.pow(.92,i)/(1+Math.abs(v-target));
++        }
++        int best=0;
++        for(int k=1;k<votes.length;k++) if(votes[k]>votes[best])best=k;
++        var predicted=BigDecimal.valueOf(target).setScale(2,RoundingMode.HALF_UP);
++        answer.put("predicted",predicted);
++        answer.put("method",best);
++        answer.put("shortfall",predicted.subtract(balance).max(BigDecimal.ZERO));
++        return answer;
++    }
++    /**
++     * 方法描述: 获取本人的费用及渠道估计
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public Map<String,Object> advice(){
++        Long id=getCurrentPatientId();
++        var orders=db.queryForList("""
++          SELECT self_pay_amount,pay_method FROM payment_order WHERE patient_id=? AND status=1
++          ORDER BY paid_at DESC,pay_id DESC LIMIT 30
++          """,id);
++        var balance=db.queryForObject("SELECT COALESCE(MAX(balance),0) FROM medical_card WHERE patient_id=? AND status=1",BigDecimal.class,id);
++        return estimate(orders,balance);
++    }
++    /**
++     * 方法描述: 查询医保分摊和退费流水
++     * @param start 起始日期
++     * @param end 截止日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> insurance(LocalDate start, LocalDate end){
++        if(end.isBefore(start)||end.isAfter(start.plusDays(89)))throw new BizException(PARAM_INVALID,"请选择 90 天内的日期范围");
++        return db.queryForList("""
++          SELECT p.pay_no AS payNo,p.paid_at AS paidAt,p.total_amount AS total,p.insurance_amount AS fund,
++           p.personal_account_amount AS account,p.self_pay_amount AS personal,r.refund_no AS refundNo,r.refunded_at AS refundedAt
++          FROM payment_order p LEFT JOIN refund_record r USING(pay_id)
++          WHERE (p.insurance_amount+p.personal_account_amount)>0
++           AND ((p.paid_at>=? AND p.paid_at<?) OR (r.refunded_at>=? AND r.refunded_at<?))
++          ORDER BY p.pay_id DESC
++          """,start,end.plusDays(1),start,end.plusDays(1));
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ClinicalExchangeService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ClinicalExchangeService.java
+new file mode 100644
+index 0000000..13fe03f
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ClinicalExchangeService.java
+@@ -0,0 +1,70 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.dto.m4.ConsultForm.ExamResult;
++import cn.edu.hebeu.smbp.service.impl.m3.PatientService;
++import cn.edu.hebeu.smbp.service.impl.m4.ExamOrderService;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.getCurrentEmpId;
++
++/** 本地接入端点。收费员只获得脱敏档案，经手医生需逐单确认检验或影像回传结果。 */
++@Service
++@RequiredArgsConstructor
++public class ClinicalExchangeService {
++    private final JdbcTemplate db;
++    private final PatientService patients;
++    private final ExamOrderService exams;
++    private final ExchangeService events;
++
++    public record Report(@NotNull @Pattern(regexp="LIS|PACS") String network,
++                         @NotNull @Pattern(regexp="[a-zA-Z0-9_-]{1,64}") String externalId,
++                         @NotNull @Pattern(regexp="[a-zA-Z0-9_-]{1,32}") String examNo,
++                         @NotBlank @Size(max=16383) String resultContent) {}
++
++    /**
++     * 方法描述: 凭挂号单或卡号定位脱敏档案
++     * @param refNo 本地凭证号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public Object lookup(String refNo) {
++        var ids=db.queryForList("""
++            SELECT patient_id FROM registration WHERE reg_no=?
++            UNION SELECT patient_id FROM medical_card WHERE card_no=? AND status<>3
++            """,Long.class,refNo,refNo);
++        if (ids.size()!=1) throw new BizException(NOT_FOUND,"未找到对应挂号单或有效就诊卡");
++        return patients.detail(ids.get(0));
++    }
++
++    /**
++     * 方法描述: 核实归属并接收外部检查结果
++     * @param report 检查报告
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void importReport(Report report) {
++        var ids=db.queryForList("""
++            SELECT e.exam_id FROM exam_order e JOIN medical_item i USING(item_id)
++            JOIN medical_record m USING(record_id) JOIN registration r USING(reg_id)
++            JOIN doctor_schedule s USING(schedule_id)
++            WHERE e.exam_no=? AND i.category=? AND s.doctor_id=?
++            """,Long.class,report.examNo(),report.network().equals("LIS")?2:1,getCurrentEmpId());
++        if(ids.isEmpty()) throw new BizException(NOT_FOUND,"请核对本人经手的单号与检查类型");
++        var id=ids.get(0);
++        var prior=db.queryForList("""
++            SELECT e.result_content FROM exchange_event x JOIN exam_order e ON e.exam_no=x.ref_no
++            WHERE x.network=? AND x.external_id=? AND e.exam_id=? AND e.status=2
++            """,String.class,report.network(),report.externalId(),id);
++        if(!prior.isEmpty() && report.resultContent().equals(prior.get(0))) return;
++        exams.submitExamResult(id,getCurrentEmpId(),new ExamResult(report.resultContent()));
++        events.register(new ExchangeService.Event(report.network(),report.externalId(),report.examNo()));
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ExchangeService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ExchangeService.java
+new file mode 100644
+index 0000000..89cde10
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ExchangeService.java
+@@ -0,0 +1,112 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.stereotype.Service;
++
++import org.springframework.scheduling.annotation.Scheduled;
++
++/** 本地联调网关，第三方流水只供核对，不能凭一条外部消息修改缴费状态。 */
++@Service
++@RequiredArgsConstructor
++public class ExchangeService {
++    private final JdbcTemplate db;
++    public record Event(@NotNull @Pattern(regexp="HIS|LIS|PACS|INSURANCE|PAYMENT|SMS") String network,
++                        @NotNull @Pattern(regexp="[a-zA-Z0-9_-]{1,64}") String externalId,
++                        @NotNull @Pattern(regexp="[a-zA-Z0-9_-]{1,64}") String refNo){}
++    public record Decision(@NotBlank @Size(max=220) String note){}
++
++    /**
++     * 方法描述: 查看最近的外部回执处理状态
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> list(){
++        return db.queryForList("""
++          SELECT event_id AS id,network,external_id AS externalId,ref_no AS refNo,state,message,attempts,
++                 updated_at AS updatedAt,operator_id AS operatorId FROM exchange_event ORDER BY event_id DESC LIMIT 300
++          """);
++    }
++    /**
++     * 方法描述: 按平台及外部流水号登记回执
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void register(Event req){
++        db.update("""
++          INSERT INTO exchange_event(network,external_id,ref_no,state,operator_id) VALUES(?,?,?,'PENDING',?)
++          ON DUPLICATE KEY UPDATE event_id=event_id
++          """,req.network(),req.externalId(),req.refNo(),getCurrentEmpId());
++        var saved=db.queryForMap("SELECT event_id,ref_no,state FROM exchange_event WHERE network=? AND external_id=? FOR UPDATE",
++                req.network(),req.externalId());
++        if (!req.refNo().equals(saved.get("ref_no"))) throw new BizException(DUPLICATE_CONFLICT,"外部流水号已关联其他单据");
++        if("PENDING".equals(saved.get("state"))) check(((Number)saved.get("event_id")).longValue());
++    }
++
++    /**
++     * 方法描述: 重新比对外部回执与本地单据
++     * @param id 目标记录编号
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void check(long id){
++        var data=db.queryForList("SELECT * FROM exchange_event WHERE event_id=? AND state IN ('PENDING','RETRY','MANUAL') FOR UPDATE",id);
++        if(data.isEmpty())throw new BizException(BIZ_STATUS_INVALID);
++        var r=data.get(0);
++        var ref=r.get("ref_no");
++        String sql=switch(r.get("network").toString()){
++            case "HIS" -> "SELECT COUNT(*) FROM registration WHERE reg_no=?";
++            case "LIS","PACS" -> "SELECT COUNT(*) FROM exam_order WHERE exam_no=? AND status=2";
++            case "INSURANCE" -> "SELECT COUNT(*) FROM payment_order WHERE pay_no=? AND status=1 AND insurance_amount+personal_account_amount>0";
++            case "PAYMENT" -> "SELECT COUNT(*) FROM payment_order WHERE pay_no=? AND status=1";
++            default -> null;
++        };
++        boolean matched=sql!=null && db.queryForObject(sql,Integer.class,ref)>0;
++        int attempts=((Number)r.get("attempts")).intValue()+1;
++        String state=matched?"MATCH":(attempts>=3||sql==null?"MANUAL":"RETRY");
++        String msg=matched?"本地记录一致，实际回执待渠道确认":sql==null?"短信平台未配置，未发送":"未找到相应有效记录，请核对单号和状态";
++        db.update("UPDATE exchange_event SET state=?,message=?,attempts=? WHERE event_id=?",state,msg,attempts,id);
++    }
++    /**
++     * 方法描述: 保存人工核对意见
++     * @param id 目标记录编号
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void decide(long id, Decision form){
++        if(db.update("UPDATE exchange_event SET state='DONE',message=?,operator_id=? WHERE event_id=? AND state<>'DONE'",
++                form.note(),getCurrentEmpId(),id)!=1)throw new BizException(BIZ_STATUS_INVALID);
++    }
++    /**
++     * 方法描述: 分批重试待核对的回执
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Scheduled(fixedDelay=120000)
++    @Transactional(rollbackFor=Exception.class)
++    public void retry(){
++        var ids=db.queryForList("""
++            SELECT event_id FROM exchange_event WHERE state='RETRY' AND attempts<3
++             AND updated_at<NOW()-INTERVAL 1 MINUTE ORDER BY event_id LIMIT 30 FOR UPDATE SKIP LOCKED
++            """,Long.class);
++        for(long id:ids)check(id);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/FinanceService.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/FinanceService.java
+new file mode 100644
+index 0000000..aba2eed
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/FinanceService.java
+@@ -0,0 +1,142 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.security.SecurityContextUtil.*;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.*;
++import java.math.*;
++import java.time.*;
++import java.util.*;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.*;
++import lombok.RequiredArgsConstructor;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.stereotype.Service;
++
++@Service
++@RequiredArgsConstructor
++public class FinanceService {
++    private final JdbcTemplate db;
++    private final ReportService reports;
++
++    public record Close(@NotNull LocalDate day, @NotNull @Digits(integer=12,fraction=2) BigDecimal actual,
++                        @NotBlank @Size(max=220) String note) {}
++    public record Row(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String refNo,
++                      @NotNull @Digits(integer=11,fraction=2) BigDecimal amount) {}
++    public record Import(@NotNull @Pattern(regexp="HIS|INSURANCE|PAYMENT") String source,
++                         @NotEmpty @Size(max=500) List<@NotNull @Valid Row> rows){}
++    public record Resolution(@Size(max=220) @NotBlank String note){}
++
++    /**
++     * 方法描述: 查看交班及月结快照
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> history() {
++        Long emp=hasRole("CASHIER")?getCurrentEmpId():null;
++        return db.queryForList("""
++          SELECT period,kind,emp_id AS operatorId,total,actual,actual-total AS diff,note,created_at AS createdAt
++          FROM closing WHERE ? IS NULL OR emp_id=? ORDER BY closing_id DESC LIMIT 300
++          """,emp,emp);
++    }
++    /**
++     * 方法描述: 计算交班或月结应核金额
++     * @param day 核对日期
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public BigDecimal expected(LocalDate day) {
++        if (hasRole("CASHIER")) return reports.daily(day,getCurrentEmpId()).summary().netIncome();
++        var start=day.withDayOfMonth(1);
++        return db.queryForObject("""
++            SELECT (SELECT COALESCE(SUM(total_amount),0) FROM payment_order WHERE paid_at>=? AND paid_at<?)
++             - (SELECT COALESCE(SUM(refund_amount),0) FROM refund_record WHERE refunded_at>=? AND refunded_at<?)
++            """,BigDecimal.class,start,start.plusMonths(1),start,start.plusMonths(1));
++    }
++
++    /**
++     * 方法描述: 确认交班或月结快照
++     * @param form 业务表单
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void close(Close form){
++        boolean shift=hasRole("CASHIER");
++        var day=form.day();
++        if(day.isAfter(LocalDate.now()) || (!shift&&!YearMonth.from(day).isBefore(YearMonth.now())))
++            throw new BizException(BIZ_RULE_INVALID,"只可交接当日或往日班次，月结限已结束的月份");
++        String period=shift?day.toString():YearMonth.from(day).toString();
++        String kind=shift?"SHIFT":"MONTH";
++        long owner=shift?getCurrentEmpId():0;
++        db.update("INSERT INTO bill_guard VALUES(?,?) ON DUPLICATE KEY UPDATE biz_id=biz_id",shift?10:11,shift?owner:day.withDayOfMonth(1).toEpochDay());
++        if(db.queryForObject("SELECT COUNT(*) FROM closing WHERE period=? AND kind=? AND (?=0 OR emp_id=?)",Integer.class,
++                period,kind,owner,owner)>0) throw new BizException(BIZ_STATUS_INVALID,"该期间已经结账");
++        var target=expected(day);
++        if (!shift && target.compareTo(form.actual())!=0) throw new BizException(BIZ_RULE_INVALID,"月结金额不符，请先对账");
++        db.update("INSERT INTO closing(period,kind,emp_id,total,actual,note) VALUES(?,?,?,?,?,?)",
++                period,kind,getCurrentEmpId(),target,form.actual(),form.note());
++    }
++
++    /**
++     * 方法描述: 查询外部账单核对记录
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    public List<Map<String,Object>> differences(){
++        return db.queryForList("""
++            SELECT entry_id AS id,source,ref_no AS refNo,expected,reported,status,reason,
++                   operator_id AS operatorId,updated_at AS updatedAt
++            FROM reconciliation ORDER BY status='OPEN' DESC,entry_id DESC LIMIT 1000
++            """);
++    }
++
++    /**
++     * 方法描述: 比对导入流水并跟踪差异
++     * @param input 账单明细
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: 查询或计算结果
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public int reconcile(Import input){
++        int count=0;
++        Set<String> seen=new HashSet<>();
++        for(Row row:input.rows()){
++            if(!seen.add(row.refNo().toUpperCase(Locale.ROOT))) throw new BizException(PARAM_INVALID,"文件中有重复单号");
++            var totals=db.queryForList("""
++              SELECT (CASE ? WHEN 'INSURANCE' THEN insurance_amount+personal_account_amount
++                WHEN 'PAYMENT' THEN self_pay_amount ELSE total_amount END)
++              * IF(r.refund_no=?,-1,1) AS amount FROM payment_order p LEFT JOIN refund_record r USING(pay_id)
++              WHERE p.pay_no=? OR r.refund_no=?
++              """, BigDecimal.class,input.source(),row.refNo(),row.refNo(),row.refNo());
++            BigDecimal expected=totals.isEmpty()?null:totals.get(0);
++            boolean ok=expected!=null&&expected.compareTo(row.amount())==0;
++            if(!ok) count++;
++            db.update("""
++              INSERT INTO reconciliation(source,ref_no,expected,reported,status,operator_id) VALUES(?,?,?,?,?,?)
++              ON DUPLICATE KEY UPDATE status=IF(status='RESOLVED' AND expected<=>VALUES(expected) AND reported=VALUES(reported),status,VALUES(status)),
++                reason=IF(status='RESOLVED',reason,NULL),operator_id=IF(status='RESOLVED',operator_id,VALUES(operator_id)),
++                expected=VALUES(expected),reported=VALUES(reported)
++              """,input.source(),row.refNo(),expected,row.amount(),ok?"MATCH":"OPEN",getCurrentEmpId());
++        }
++        return count;
++    }
++    /**
++     * 方法描述: 记录差异处理说明
++     * @param id 目标记录编号
++     * @param req 业务请求
++     * @author: 刘斌
++     * @date: 2026/12/31 15:55
++     * @return: void
++     **/
++    @Transactional(rollbackFor=Exception.class)
++    public void resolve(long id,Resolution req){
++        if(db.update("UPDATE reconciliation SET status='RESOLVED',reason=?,operator_id=? WHERE entry_id=? AND status='OPEN'",
++            req.note(),getCurrentEmpId(),id)!=1) throw new BizException(BIZ_STATUS_INVALID);
++    }
++}
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/InsuranceAuditListener.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/InsuranceAuditListener.java
+index 2b621ed..72c28ea 100644
+--- a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/InsuranceAuditListener.java
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/InsuranceAuditListener.java
+@@ -86,6 +86,11 @@ public class InsuranceAuditListener {
+                 && covered.compareTo(total.multiply(new BigDecimal("0.90"))) >= 0) {
+             hits.add(new Risk(AuditRiskType.FAKE_VISIT, 80, "总额达到300元且医保占比至少90%"));
+         }
++        var history = locks.history(payId);
++        if (unusuallyHigh(history, total)) {
++            hits.add(new Risk(AuditRiskType.OVER_TREATMENT, 70,
++                    "本单金额明显高于同类历史医保单（样本 " + history.size() + " 笔），请人工核对项目"));
++        }
+         if (hits.isEmpty()) {
+             return;
+         }
+@@ -102,5 +107,19 @@ public class InsuranceAuditListener {
+         alerts.insert(alert);
+     }
+ 
++    // 用同业务类型的中位数及绝对中位差计算稳健离群阈值。样本不足时仅走已有规则。
++    static boolean unusuallyHigh(List<BigDecimal> history, BigDecimal amount) {
++        if (history == null || history.size() < 20) return false;
++        BigDecimal center = median(history);
++        BigDecimal mad = median(history.stream().map(v -> v.subtract(center).abs()).toList());
++        BigDecimal threshold = mad.multiply(BigDecimal.valueOf(6)).max(center).max(BigDecimal.valueOf(50));
++        return amount.subtract(center).compareTo(threshold) > 0;
++    }
++
++    private static BigDecimal median(List<BigDecimal> values) {
++        var sorted = values.stream().sorted().toList();
++        return sorted.get((sorted.size()-1)/2).add(sorted.get(sorted.size()/2)).divide(BigDecimal.valueOf(2));
++    }
++
+     private record Risk(int type, int score, String reason) {}
+ }
+diff --git a/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ReconciliationFile.java b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ReconciliationFile.java
+new file mode 100644
+index 0000000..f1bd819
+--- /dev/null
++++ b/src/main/java/cn/edu/hebeu/smbp/service/impl/m7/ReconciliationFile.java
+@@ -0,0 +1,40 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import static cn.edu.hebeu.smbp.common.exception.ErrorCode.PARAM_INVALID;
++import java.math.BigDecimal;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.regex.Pattern;
++import org.springframework.web.multipart.MultipartFile;
++
++/** 平台约定的无表头两列文本，不解析公式、引号、嵌套分隔符，不在磁盘保留原始文件。 */
++public final class ReconciliationFile {
++    private static final Pattern ROW = Pattern.compile(
++            "([A-Za-z0-9_-]{1,64})\\h*[,，\\t]\\h*(-?[0-9]{1,11}(?:\\.[0-9]{1,2})?)");
++
++    private ReconciliationFile() {}
++
++    public static FinanceService.Import parse(String source, MultipartFile file) {
++        if (!java.util.Set.of("HIS","PAYMENT","INSURANCE").contains(source)
++                || file.isEmpty() || file.getSize() > 100000)
++            throw new BizException(PARAM_INVALID,"请确认来源并上传 100 KB 内的非空文本");
++        String content;
++        try {
++            content = new String(file.getBytes(), StandardCharsets.UTF_8).replaceFirst("^\uFEFF", "");
++        } catch (java.io.IOException ex) {
++            throw new BizException(PARAM_INVALID, "文件无法读取");
++        }
++        var rows = new ArrayList<FinanceService.Row>();
++        int index = 0;
++        for (String line : content.split("\\R")) {
++            index++;
++            if (line.isBlank()) continue;
++            var row = ROW.matcher(line.strip());
++            if (!row.matches()) throw new BizException(PARAM_INVALID, "第 " + index + " 行格式有误");
++            rows.add(new FinanceService.Row(row.group(1), new BigDecimal(row.group(2))));
++        }
++        if (rows.isEmpty() || rows.size()>500) throw new BizException(PARAM_INVALID,"每次核对 1 至 500 行");
++        return new FinanceService.Import(source,rows);
++    }
++}
+diff --git a/src/main/resources/db/init.sql b/src/main/resources/db/init.sql
+index 70bc933..341877b 100644
+--- a/src/main/resources/db/init.sql
++++ b/src/main/resources/db/init.sql
+@@ -6,7 +6,7 @@
+ 
+ USE smart_medical_billing;
+ 
+--- 1. 基础角色初始化（5 类固定角色）
++-- 1. 基础角色初始化（财务角色在末尾补入，共 6 类）
+ INSERT INTO sys_role (role_code, role_name, description) VALUES
+ ('PATIENT',    '患者',     '自助注册、预约挂号、查病历与缴费'),
+ ('CASHIER',    '收费员',   '窗口建档、医疗卡办理、挂号收费与退费'),
+@@ -35,3 +35,5 @@ WHERE u.username = 'admin' AND d.dept_code = 'D005';
+ -- 4. 示例医疗项目初始化
+ INSERT INTO medical_item (item_code, item_name, category, dept_id, unit_price, is_reimbursable, reimburse_ratio)
+ SELECT 'ITEM001', '血常规检查', 2, dept_id, 35.00, 1, 0.80 FROM department WHERE dept_code = 'D003';
++
++INSERT INTO sys_role(role_code, role_name, description) SELECT 'FINANCE','财务人员','交班、对账与结账' WHERE NOT EXISTS(SELECT 1 FROM sys_role WHERE role_code='FINANCE');
+diff --git a/src/main/resources/db/schema.sql b/src/main/resources/db/schema.sql
+index 82761e2..03bb956 100644
+--- a/src/main/resources/db/schema.sql
++++ b/src/main/resources/db/schema.sql
+@@ -74,6 +74,7 @@ CREATE TABLE employee (
+ 
+ -- 5. 医院公告表
+ CREATE TABLE notice (
++  target_role VARCHAR(32), target_dept BIGINT, INDEX idx_audience(target_role,target_dept),
+   notice_id    BIGINT       NOT NULL AUTO_INCREMENT COMMENT '公告主键',
+   title        VARCHAR(120) NOT NULL COMMENT '标题',
+   content      TEXT         NOT NULL COMMENT '正文',
+@@ -182,7 +183,7 @@ CREATE TABLE medical_item (
+   item_id         BIGINT        NOT NULL AUTO_INCREMENT COMMENT '项目主键',
+   item_code       VARCHAR(32)   NOT NULL COMMENT '项目编码',
+   item_name       VARCHAR(100)  NOT NULL COMMENT '项目名称',
+-  category        TINYINT       NOT NULL COMMENT '1检查 2检验 3治疗',
++  category        TINYINT       NOT NULL COMMENT '1检查 2检验 3治疗 4材料',
+   dept_id         BIGINT        NOT NULL COMMENT '执行科室ID',
+   unit_price      DECIMAL(10,2) NOT NULL COMMENT '单价',
+   is_reimbursable TINYINT       NOT NULL DEFAULT 1 COMMENT '0自费 1甲类 2乙类',
+@@ -190,7 +191,7 @@ CREATE TABLE medical_item (
+   status          TINYINT       NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+   PRIMARY KEY (item_id),
+   UNIQUE KEY uk_item_code (item_code),
+-  CONSTRAINT chk_item_cat CHECK (category IN (1, 2, 3)),
++  CONSTRAINT chk_item_cat CHECK (category IN (1, 2, 3, 4)),
+   CONSTRAINT chk_item_price CHECK (unit_price >= 0),
+   CONSTRAINT chk_item_reimb CHECK (is_reimbursable IN (0, 1, 2)),
+   CONSTRAINT chk_item_ratio CHECK (reimburse_ratio >= 0 AND reimburse_ratio <= 1),
+@@ -200,6 +201,7 @@ CREATE TABLE medical_item (
+ 
+ -- 11. 病历表
+ CREATE TABLE medical_record (
++  present_history VARCHAR(2000), encounter_type VARCHAR(8) NOT NULL DEFAULT '门诊', ward VARCHAR(60),
+   record_id       BIGINT        NOT NULL AUTO_INCREMENT COMMENT '病历主键',
+   reg_id          BIGINT        NOT NULL COMMENT '挂号单ID（1:0..1）',
+   chief_complaint VARCHAR(500)  NOT NULL COMMENT '主诉',
+@@ -241,6 +243,7 @@ CREATE TABLE exam_order (
+ 
+ -- 13. 药品表
+ CREATE TABLE medicine (
++  dosage_form VARCHAR(40), manufacturer VARCHAR(120),
+   drug_id         BIGINT        NOT NULL AUTO_INCREMENT COMMENT '药品主键',
+   drug_code       VARCHAR(32)   NOT NULL COMMENT '药品编码',
+   drug_name       VARCHAR(100)  NOT NULL COMMENT '药品名称',
+@@ -342,7 +345,7 @@ CREATE TABLE payment_order (
+   insurance_amount        DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '医保统筹支付',
+   personal_account_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '医保个人账户支付',
+   self_pay_amount         DECIMAL(10,2) NOT NULL COMMENT '个人自付金额',
+-  pay_method              TINYINT       NOT NULL COMMENT '0全额医保 1医疗卡 2现金 3微信 4支付宝 5银行卡',
++  pay_method              TINYINT       NOT NULL COMMENT '0全额医保 1医疗卡 2现金 3微信 4支付宝 5银行卡 6混合',
+   status                  TINYINT       NOT NULL DEFAULT 1 COMMENT '1已缴费 2已退费',
+   cashier_id              BIGINT        NULL     COMMENT '收费员ID',
+   paid_at                 DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '缴费时间',
+@@ -359,7 +362,7 @@ CREATE TABLE payment_order (
+   CONSTRAINT chk_pay_acct CHECK (personal_account_amount >= 0),
+   CONSTRAINT chk_pay_self CHECK (self_pay_amount >= 0),
+   CONSTRAINT chk_pay_sum CHECK (insurance_amount + personal_account_amount + self_pay_amount = total_amount),
+-  CONSTRAINT chk_pay_method CHECK ((self_pay_amount = 0 AND pay_method = 0) OR (self_pay_amount > 0 AND pay_method IN (1, 2, 3, 4, 5))),
++  CONSTRAINT chk_pay_method CHECK ((self_pay_amount = 0 AND pay_method = 0) OR (self_pay_amount > 0 AND pay_method IN (1, 2, 3, 4, 5, 6))),
+   CONSTRAINT chk_pay_status CHECK (status IN (1, 2)),
+   CONSTRAINT chk_pay_mutex CHECK (
+     (biz_type = 1 AND reg_id IS NOT NULL AND rx_id IS NULL AND exam_id IS NULL) OR
+@@ -440,3 +443,48 @@ SELECT p.pay_id, p.pay_no, p.patient_id, pt.full_name AS patient_name,
+        p.self_pay_amount, p.pay_method, p.status, p.paid_at
+ FROM payment_order p
+ JOIN patient pt ON p.patient_id = pt.patient_id;
++
++
++CREATE TABLE record_revision (
++ revision_id BIGINT AUTO_INCREMENT PRIMARY KEY, record_id BIGINT NOT NULL, doctor_id BIGINT NOT NULL,
++ chief_complaint VARCHAR(500), present_history VARCHAR(2000), diagnosis VARCHAR(500), treatment_plan VARCHAR(1000),
++ encounter_type VARCHAR(8), ward VARCHAR(60), saved_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
++ INDEX idx_record(record_id,revision_id)
++);
++CREATE TABLE activity_log (
++ log_id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, role_code VARCHAR(32), action VARCHAR(160) NOT NULL,
++ result_code INT NOT NULL, logged_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_activity(user_id,logged_at)
++);
++CREATE TABLE tender (
++ id BIGINT AUTO_INCREMENT PRIMARY KEY, biz_type INT NOT NULL, biz_id BIGINT NOT NULL,
++ patient_id BIGINT NOT NULL, operator_id BIGINT, method INT NOT NULL, amount DECIMAL(10,2) NOT NULL,
++ status VARCHAR(10) NOT NULL DEFAULT 'OPEN', pay_id BIGINT, card_id BIGINT,
++ request_id VARCHAR(64) NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
++ updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_tender(request_id,method), INDEX idx_target(biz_type,biz_id,status), INDEX idx_pay(pay_id),
++ CHECK(amount>0 AND method BETWEEN 1 AND 5), CHECK(status IN ('OPEN','PAID','VOID','REFUNDED'))
++);
++CREATE TABLE bill_guard (
++ biz_type INT NOT NULL, biz_id BIGINT NOT NULL, PRIMARY KEY(biz_type,biz_id)
++);
++CREATE TABLE closing (
++ closing_id BIGINT AUTO_INCREMENT PRIMARY KEY, period VARCHAR(10) NOT NULL, kind VARCHAR(12) NOT NULL,
++ emp_id BIGINT NOT NULL, total DECIMAL(15,2) NOT NULL, actual DECIMAL(15,2) NOT NULL,
++ note VARCHAR(240), created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_closing(period,kind,emp_id)
++);
++CREATE TABLE reconciliation (
++ entry_id BIGINT AUTO_INCREMENT PRIMARY KEY, source VARCHAR(20) NOT NULL, ref_no VARCHAR(64) NOT NULL,
++ expected DECIMAL(14,2), reported DECIMAL(14,2), status VARCHAR(16) NOT NULL, reason VARCHAR(250),
++ operator_id BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_recon(source,ref_no)
++);
++CREATE TABLE exchange_event (
++ event_id BIGINT AUTO_INCREMENT PRIMARY KEY, network VARCHAR(20) NOT NULL, external_id VARCHAR(64) NOT NULL,
++ ref_no VARCHAR(64) NOT NULL, state VARCHAR(15) NOT NULL, message VARCHAR(255), attempts INT DEFAULT 0,
++ operator_id BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_external(network,external_id)
++);
++CREATE TABLE role_restriction (
++ role_code VARCHAR(32) NOT NULL, resource VARCHAR(32) NOT NULL, PRIMARY KEY(role_code,resource)
++);
+diff --git a/src/main/resources/db/upgrade-v2.sql b/src/main/resources/db/upgrade-v2.sql
+new file mode 100644
+index 0000000..57f93e9
+--- /dev/null
++++ b/src/main/resources/db/upgrade-v2.sql
+@@ -0,0 +1,53 @@
++-- 在选定的既有 MySQL 8 库执行一次。先备份，切勿在旧库重新导入 schema.sql 或 init.sql。
++ALTER TABLE medicine ADD dosage_form VARCHAR(40), ADD manufacturer VARCHAR(120);
++ALTER TABLE medical_record ADD present_history VARCHAR(2000), ADD encounter_type VARCHAR(8) NOT NULL DEFAULT '门诊',
++ ADD ward VARCHAR(60);
++ALTER TABLE notice ADD target_role VARCHAR(32), ADD target_dept BIGINT, ADD INDEX idx_audience(target_role,target_dept);
++ALTER TABLE medical_item DROP CHECK chk_item_cat, ADD CONSTRAINT chk_item_cat_v2 CHECK(category IN (1,2,3,4));
++ALTER TABLE payment_order DROP CHECK chk_pay_method,
++ ADD CONSTRAINT chk_pay_method_v2 CHECK ((self_pay_amount=0 AND pay_method=0) OR (self_pay_amount>0 AND pay_method BETWEEN 1 AND 6));
++
++CREATE TABLE record_revision (
++ revision_id BIGINT AUTO_INCREMENT PRIMARY KEY, record_id BIGINT NOT NULL, doctor_id BIGINT NOT NULL,
++ chief_complaint VARCHAR(500), present_history VARCHAR(2000), diagnosis VARCHAR(500), treatment_plan VARCHAR(1000),
++ encounter_type VARCHAR(8), ward VARCHAR(60), saved_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
++ INDEX idx_record(record_id,revision_id)
++);
++CREATE TABLE activity_log (
++ log_id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, role_code VARCHAR(32), action VARCHAR(160) NOT NULL,
++ result_code INT NOT NULL, logged_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_activity(user_id,logged_at)
++);
++CREATE TABLE tender (
++ id BIGINT AUTO_INCREMENT PRIMARY KEY, biz_type INT NOT NULL, biz_id BIGINT NOT NULL,
++ patient_id BIGINT NOT NULL, operator_id BIGINT, method INT NOT NULL, amount DECIMAL(10,2) NOT NULL,
++ status VARCHAR(10) NOT NULL DEFAULT 'OPEN', pay_id BIGINT, card_id BIGINT,
++ request_id VARCHAR(64) NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
++ updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_tender(request_id,method), INDEX idx_target(biz_type,biz_id,status), INDEX idx_pay(pay_id),
++ CHECK(amount>0 AND method BETWEEN 1 AND 5), CHECK(status IN ('OPEN','PAID','VOID','REFUNDED'))
++);
++CREATE TABLE bill_guard (
++ biz_type INT NOT NULL, biz_id BIGINT NOT NULL, PRIMARY KEY(biz_type,biz_id)
++);
++CREATE TABLE closing (
++ closing_id BIGINT AUTO_INCREMENT PRIMARY KEY, period VARCHAR(10) NOT NULL, kind VARCHAR(12) NOT NULL,
++ emp_id BIGINT NOT NULL, total DECIMAL(15,2) NOT NULL, actual DECIMAL(15,2) NOT NULL,
++ note VARCHAR(240), created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_closing(period,kind,emp_id)
++);
++CREATE TABLE reconciliation (
++ entry_id BIGINT AUTO_INCREMENT PRIMARY KEY, source VARCHAR(20) NOT NULL, ref_no VARCHAR(64) NOT NULL,
++ expected DECIMAL(14,2), reported DECIMAL(14,2), status VARCHAR(16) NOT NULL, reason VARCHAR(250),
++ operator_id BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_recon(source,ref_no)
++);
++CREATE TABLE exchange_event (
++ event_id BIGINT AUTO_INCREMENT PRIMARY KEY, network VARCHAR(20) NOT NULL, external_id VARCHAR(64) NOT NULL,
++ ref_no VARCHAR(64) NOT NULL, state VARCHAR(15) NOT NULL, message VARCHAR(255), attempts INT DEFAULT 0,
++ operator_id BIGINT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++ UNIQUE KEY uk_external(network,external_id)
++);
++CREATE TABLE role_restriction (
++ role_code VARCHAR(32) NOT NULL, resource VARCHAR(32) NOT NULL, PRIMARY KEY(role_code,resource)
++);
++INSERT INTO sys_role(role_code, role_name, description) SELECT 'FINANCE','财务人员','交班、对账与结账' WHERE NOT EXISTS(SELECT 1 FROM sys_role WHERE role_code='FINANCE');
+diff --git a/src/main/resources/mapper/m6/BillingReadMapper.xml b/src/main/resources/mapper/m6/BillingReadMapper.xml
+index 46d69b1..dc260a0 100644
+--- a/src/main/resources/mapper/m6/BillingReadMapper.xml
++++ b/src/main/resources/mapper/m6/BillingReadMapper.xml
+@@ -44,7 +44,8 @@
+             FROM prescription x JOIN medical_record m ON m.record_id = x.record_id
+             WHERE x.status = 0 AND x.expire_at > NOW()
+             UNION ALL
+-            SELECT 3, e.exam_id, e.exam_no, m.reg_id, e.total_amount, e.created_at, NULL, t.item_name
++            SELECT 3, e.exam_id, e.exam_no, m.reg_id, e.total_amount, e.created_at, NULL,
++              CONCAT(CASE t.category WHEN 3 THEN '治疗 · ' WHEN 4 THEN '材料 · ' ELSE '' END, t.item_name)
+             FROM exam_order e JOIN medical_record m ON m.record_id = e.record_id
+             JOIN medical_item t ON t.item_id = e.item_id WHERE e.status = 0
+         ) b
+diff --git a/src/main/resources/mapper/m6/CardReadMapper.xml b/src/main/resources/mapper/m6/CardReadMapper.xml
+index 73b0bfa..501e18b 100644
+--- a/src/main/resources/mapper/m6/CardReadMapper.xml
++++ b/src/main/resources/mapper/m6/CardReadMapper.xml
+@@ -13,7 +13,7 @@
+             LEFT JOIN registration r ON r.reg_id = p.reg_id
+             LEFT JOIN prescription x ON x.rx_id = p.rx_id
+             LEFT JOIN exam_order e ON e.exam_id = p.exam_id
+-            WHERE t.card_id = #{cardId} AND t.txn_type = 2 AND p.pay_method = 1 AND p.status = 1
++            WHERE t.card_id = #{cardId} AND t.txn_type = 2 AND p.pay_method IN (1,6) AND p.status = 1
+               AND (r.status IN (1, 3) OR x.status IN (1, 3) OR e.status = 1)
+         )
+     </select>
+diff --git a/src/test/java/cn/edu/hebeu/smbp/controller/m4/ConsultControllerTest.java b/src/test/java/cn/edu/hebeu/smbp/controller/m4/ConsultControllerTest.java
+index fc3ac0f..362a92c 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/controller/m4/ConsultControllerTest.java
++++ b/src/test/java/cn/edu/hebeu/smbp/controller/m4/ConsultControllerTest.java
+@@ -39,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
+ @SpringBootTest(properties = {"smbp.scheduling.enabled=false", "spring.sql.init.mode=never"})
+ @AutoConfigureMockMvc
+ class ConsultControllerTest {
++    @MockBean org.springframework.jdbc.core.JdbcTemplate activityJdbc;
+     @MockBean DataSource dataSource;
+     @MockBean StringRedisTemplate redis;
+     @MockBean RegistrationConsultApi registrations;
+diff --git a/src/test/java/cn/edu/hebeu/smbp/controller/m6/BillingControllerTest.java b/src/test/java/cn/edu/hebeu/smbp/controller/m6/BillingControllerTest.java
+index 4051e42..490aaa4 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/controller/m6/BillingControllerTest.java
++++ b/src/test/java/cn/edu/hebeu/smbp/controller/m6/BillingControllerTest.java
+@@ -49,6 +49,8 @@ class BillingControllerTest {
+     @Autowired SqlSessionFactory factory;
+     @Autowired BillingAuditReadApi audit;
+     @MockBean DataSource source;
++    @MockBean org.springframework.jdbc.core.JdbcTemplate activityJdbc;
++    @MockBean cn.edu.hebeu.smbp.service.impl.m6.TenderBook tenderBook;
+     @MockBean StringRedisTemplate redis;
+     @MockBean BillingReadMapper reads;
+     @MockBean PatientBillingDetailViewMapper details;
+diff --git a/src/test/java/cn/edu/hebeu/smbp/controller/m7/M7ControllerTest.java b/src/test/java/cn/edu/hebeu/smbp/controller/m7/M7ControllerTest.java
+index 51dc6a6..da5e848 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/controller/m7/M7ControllerTest.java
++++ b/src/test/java/cn/edu/hebeu/smbp/controller/m7/M7ControllerTest.java
+@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
+ @SpringBootTest(properties = {"smbp.scheduling.enabled=false", "spring.sql.init.mode=never"})
+ @AutoConfigureMockMvc
+ class M7ControllerTest {
++    @MockBean org.springframework.jdbc.core.JdbcTemplate activityJdbc;
+     @MockBean DataSource dataSource;
+     @MockBean StringRedisTemplate redis;
+     @MockBean AuditAlertService audit;
+diff --git a/src/test/java/cn/edu/hebeu/smbp/integration/BillingIntegrationTest.java b/src/test/java/cn/edu/hebeu/smbp/integration/BillingIntegrationTest.java
+index 42e8fa2..6847847 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/integration/BillingIntegrationTest.java
++++ b/src/test/java/cn/edu/hebeu/smbp/integration/BillingIntegrationTest.java
+@@ -26,7 +26,7 @@ import java.util.concurrent.*;
+ import static org.assertj.core.api.Assertions.assertThat;
+ 
+ @SpringBootTest(properties = {"smbp.scheduling.enabled=false", "spring.data.redis.database=15",
+-        "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=6379"})
++        "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=16399"})
+ @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+ @EnabledIfSystemProperty(named = "smbp.it.enabled", matches = "true")
+ @ExtendWith(OutputCaptureExtension.class)
+@@ -461,4 +461,78 @@ class BillingIntegrationTest extends HospitalFixture {
+                 .containsExactly(1, 2, 3, 4);
+         assertThat(sql("select remaining_slots from doctor_schedule")).isZero();
+     }
++
++    @Test
++    void depositAndMixedPaymentReverseOnlyTheActualCardLeg() throws Exception {
++        clinic();
++        fund();
++        long id = book(patient,slot(doc,1,2));
++        String api = "/billing/tenders";
++        String verify = api + "/status?bizType=1&bizId=" + id;
++        var first = postData(cashier,api,Map.of("bizType",1,"bizId",id,"requestId","deposit-test-001",
++                "parts",List.of(Map.of("method",2,"amount",5))));
++        assertThat(first.required("remaining").asInt()).isEqualTo(15);
++        assertThat(getData(patient,verify).required("collected").asInt()).isEqualTo(5);
++        call(register(2),verify,null,2002);
++        assertThat(sql("SELECT COUNT(*) FROM payment_order")).isZero();
++        call(patient,"/billing/settle",bill(1,id),2004);
++        var last = postData(patient,api,Map.of("bizType",1,"bizId",id,"requestId","deposit-test-002","cardId",card,
++                "parts",List.of(Map.of("method",1,"amount",10),Map.of("method",3,"amount",5))));
++        long pay = last.required("order").required("payId").asLong();
++        assertThat(last.required("order").required("payMethod").asInt()).isEqualTo(6);
++        assertThat(getData(patient,verify).required("state").asText()).isEqualTo("PAID");
++        assertThat(sql("SELECT balance FROM medical_card WHERE card_id=?",card)).isEqualTo(1990);
++        assertThat(sql("SELECT COUNT(*) FROM tender WHERE pay_id=? AND status='PAID'",pay)).isEqualTo(3);
++        postData(patient, "/registrations/" + id + "/cancel", Map.of());
++        postData(cashier,"/finance/reversal",refund(pay));
++        assertThat(getData(patient,verify).required("state").asText()).isEqualTo("REFUNDED");
++        var channels = getData(admin,"/insights/summary?start="+today+"&end="+today).required("channels");
++        assertThat(channels.size()).isEqualTo(3);
++        assertThat(channels.get(0).required("gross").asInt()).isEqualTo(10);
++        for (var channel : channels) {
++            assertThat(channel.required("refunds").asInt()).isPositive();
++            assertThat(channel.required("net").asDouble()).isZero();
++        }
++        assertThat(sql("SELECT balance FROM medical_card WHERE card_id=?",card)).isEqualTo(2000);
++        assertThat(sql("SELECT COUNT(*) FROM tender WHERE pay_id=? AND status='REFUNDED'",pay)).isEqualTo(3);
++    }
++
++    @Test
++    void importedLabResultRequiresTreatingDoctorAndPayment() throws Exception {
++        visit();
++        String no = db.queryForObject("SELECT exam_no FROM exam_order WHERE exam_id=?",String.class,exam);
++        String ref = db.queryForObject("SELECT card_no FROM medical_card WHERE card_id=?",String.class,card);
++        String lookup = "/exchange/his/patient?refNo="+ref;
++        assertThat(getData(cashier,lookup).required("patientId").asLong()).isEqualTo(pid);
++        call(patient,lookup,null,1003);
++        String path = "/exchange/exam-result";
++        var report = Map.of("network","LIS","externalId","LAB-0001","examNo",no,"resultContent","联调测试");
++        call(cashier,path,report,1003);
++        call(doctor,path,report,2004);
++        assertThat(sql("SELECT COUNT(*) FROM exchange_event")).isZero();
++        pay(3,exam);
++        postData(doctor,path,Map.of("network","LIS","externalId","LAB-0002","examNo",no,"resultContent","联调测试"));
++        assertThat(sql("SELECT COUNT(*) FROM exchange_event WHERE state='MATCH' AND network='LIS'")).isOne();
++        assertThat(sql("SELECT COUNT(*) FROM exam_order WHERE status=2 AND result_content='联调测试'")).isOne();
++    }
++
++    @Test
++    void financialReviewDoesNotGrantClinicalOrPatientPrivileges() throws Exception {
++        clinic();
++        String finance = staff("finance1","FINANCE");
++        call(patient,"/finance/checks",null,1003);
++        call(doctor,"/finance/checks",null,1003);
++        call(admin,"PUT /admin/employees/"+adminId+"/status",Map.of("status",0),2006);
++        var diff = postData(finance,"/finance/checks", Map.of("source","HIS","rows",List.of(
++                Map.of("refNo","EXT_01","amount",12))));
++        assertThat(diff.asInt()).isOne();
++        var open = getData(finance,"/finance/checks").get(0);
++        assertThat(open.required("status").asText()).isEqualTo("OPEN");
++        postData(finance,"/finance/checks/"+open.required("id").asLong(),Map.of("note","已线下核实"));
++        assertThat(getData(finance,"/finance/checks").get(0).required("status").asText()).isEqualTo("RESOLVED");
++        var day = today.minusMonths(1).withDayOfMonth(1);
++        postData(finance,"/finance/close",Map.of("day",day,"actual",0,"note","核实上月"));
++        call(admin,"/finance/close",Map.of("day",day.plusDays(1),"actual",0,"note","防止重复月结"),2004);
++        assertThat(sql("SELECT COUNT(*) FROM closing")).isOne();
++    }
+ }
+diff --git a/src/test/java/cn/edu/hebeu/smbp/integration/HospitalFixture.java b/src/test/java/cn/edu/hebeu/smbp/integration/HospitalFixture.java
+index 21d7c9c..0aabb81 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/integration/HospitalFixture.java
++++ b/src/test/java/cn/edu/hebeu/smbp/integration/HospitalFixture.java
+@@ -36,8 +36,9 @@ abstract class HospitalFixture {
+     @BeforeEach
+     void prepare(TestInfo test) throws Exception {
+         try (var c = db.getDataSource().getConnection()) {
+-            assertThat(c.getMetaData().getURL()).startsWith("jdbc:mysql://127.0.0.1:3306/smart_medical_billing?");
+-            assertThat(c.getCatalog()).isEqualTo("smart_medical_billing");
++            assertThat(c.getMetaData().getURL()).startsWith("jdbc:mysql://127.0.0.1:13326/smbp_it_v2?");
++            assertThat(c.getCatalog()).isEqualTo("smbp_it_v2");
++            assertThat(sql("SELECT COUNT(*) FROM isolated_test_guard WHERE purpose='regression_only'")).isOne();
+             System.out.println(test.getDisplayName() + " MySQL " + c.getMetaData().getDatabaseProductVersion());
+         }
+         try (var c = redis.getConnectionFactory().getConnection()) {
+@@ -57,13 +58,21 @@ abstract class HospitalFixture {
+         if (!local) return;
+         tx.executeWithoutResult(status -> {
+             for (String table : """
++                    record_revision activity_log tender bill_guard closing reconciliation exchange_event role_restriction
+                     insurance_audit_alert refund_record medical_card_txn payment_order medicine_stock_log
+                     prescription_item prescription medicine exam_order medical_record medical_item
+                     registration doctor_schedule medical_card patient notice employee department sys_user sys_role
+                     """.strip().split("\\s+")) {
+                 db.update("delete from " + table);
+             }
+-            new ResourceDatabasePopulator(new ClassPathResource("db/init.sql")).execute(db.getDataSource());
++            try {
++                String seed = new ClassPathResource("db/init.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)
++                        .replace("USE smart_medical_billing;", "USE smbp_it_v2;");
++                new ResourceDatabasePopulator(new org.springframework.core.io.ByteArrayResource(
++                        seed.getBytes(java.nio.charset.StandardCharsets.UTF_8))).execute(db.getDataSource());
++            } catch (java.io.IOException e) {
++                throw new IllegalStateException(e);
++            }
+         });
+         redis.delete(redis.keys("smbp:*"));
+         assertThat(redis.keys("smbp:*")).isEmpty();
+diff --git a/src/test/java/cn/edu/hebeu/smbp/service/impl/m2/ModuleContextTest.java b/src/test/java/cn/edu/hebeu/smbp/service/impl/m2/ModuleContextTest.java
+index 8899e49..860e6c2 100644
+--- a/src/test/java/cn/edu/hebeu/smbp/service/impl/m2/ModuleContextTest.java
++++ b/src/test/java/cn/edu/hebeu/smbp/service/impl/m2/ModuleContextTest.java
+@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
+ @SpringBootTest(properties = {"smbp.scheduling.enabled=false", "spring.sql.init.mode=never"})
+ @AutoConfigureMockMvc
+ class ModuleContextTest {
++    @MockBean org.springframework.jdbc.core.JdbcTemplate activityJdbc;
+     @MockBean DataSource dataSource;
+     @MockBean StringRedisTemplate redis;
+     @Autowired MockMvc mvc;
+diff --git a/src/test/java/cn/edu/hebeu/smbp/service/impl/m7/WorkflowRulesTest.java b/src/test/java/cn/edu/hebeu/smbp/service/impl/m7/WorkflowRulesTest.java
+new file mode 100644
+index 0000000..ec3cca8
+--- /dev/null
++++ b/src/test/java/cn/edu/hebeu/smbp/service/impl/m7/WorkflowRulesTest.java
+@@ -0,0 +1,64 @@
++package cn.edu.hebeu.smbp.service.impl.m7;
++
++import cn.edu.hebeu.smbp.common.exception.BizException;
++import cn.edu.hebeu.smbp.service.impl.m6.TenderService;
++import cn.edu.hebeu.smbp.service.impl.m6.TenderService.Leg;
++import java.math.BigDecimal;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++import org.junit.jupiter.api.Test;
++import org.springframework.mock.web.MockMultipartFile;
++import static org.assertj.core.api.Assertions.*;
++
++class WorkflowRulesTest {
++    @Test
++    void exactCentsAndPatientRestrictions() {
++        Leg card = new Leg(1, new BigDecimal("0.10"));
++        Leg cash = new Leg(2, new BigDecimal("0.20"));
++        assertThat(TenderService.sum(List.of(card,cash),false)).isEqualByComparingTo("0.30");
++        assertThatThrownBy(() -> TenderService.sum(List.of(card,cash),true)).isInstanceOf(BizException.class);
++        assertThatThrownBy(() -> TenderService.sum(List.of(card,card),false)).isInstanceOf(BizException.class);
++        assertThatThrownBy(() -> TenderService.sum(List.of(new Leg(3,BigDecimal.ZERO)),false))
++                .isInstanceOf(BizException.class);
++    }
++
++    @Test
++    void estimateNeedsHistoryAndNeverInventsANegativeShortfall() {
++        var empty = AnalyticsService.estimate(List.of(),BigDecimal.ZERO);
++        assertThat(empty).doesNotContainKeys("method","predicted");
++        var single = AnalyticsService.estimate(List.of(Map.of("pay_method",3,"self_pay_amount",20)),BigDecimal.TEN);
++        assertThat(single).containsEntry("method",3).containsEntry("shortfall",new BigDecimal("10.00"));
++        assertThat(AnalyticsService.estimate(List.of(Map.of("pay_method",0,"self_pay_amount",0)),BigDecimal.TEN))
++                .containsEntry("shortfall",BigDecimal.ZERO);
++    }
++
++    @Test
++    void threeNeighborsLearnAnAlternatingSequence() {
++        Map<String,Object> a = Map.of("pay_method",1,"self_pay_amount",10);
++        Map<String,Object> b = Map.of("pay_method",4,"self_pay_amount",30);
++        var result = AnalyticsService.estimate(List.of(a,b,a,b,a,b,a),BigDecimal.ONE);
++        assertThat(result).containsEntry("method",4).containsEntry("predicted",new BigDecimal("30.00"));
++    }
++
++    @Test
++    void historicalOutliersNeedEnoughSamplesAndRemainRobustToSpike() {
++        var history = new ArrayList<>(Collections.nCopies(19, BigDecimal.TEN));
++        assertThat(InsuranceAuditListener.unusuallyHigh(history, BigDecimal.valueOf(500))).isFalse();
++        history.add(BigDecimal.valueOf(50000));
++        assertThat(InsuranceAuditListener.unusuallyHigh(history, BigDecimal.valueOf(25))).isFalse();
++        assertThat(InsuranceAuditListener.unusuallyHigh(history, BigDecimal.valueOf(500))).isTrue();
++    }
++
++    private FinanceService.Import parse(String text) {
++        return ReconciliationFile.parse("HIS",new MockMultipartFile("file",text.getBytes(StandardCharsets.UTF_8)));
++    }
++
++    @Test
++    void importUtf8AndRejectInvalidMoneyOrVolume() {
++        var form = parse("\uFEFFP001, 18.5\r\nR2\t-18.50\n\nA，0");
++        assertThat(form.rows()).hasSize(3);
++        assertThat(form.rows().get(1).amount()).isEqualByComparingTo("-18.5");
++        for (String input : List.of(" ", "A,1.230", "P,1e3", "=A1,1", "P1,1\n".repeat(501),"a".repeat(100001)))
++            assertThatThrownBy(() -> parse(input)).isInstanceOf(BizException.class);
++    }
++}
+-- 
+2.54.0.windows.1
+
